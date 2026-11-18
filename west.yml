@@ -14,4 +14,4 @@ manifest:
         - hal
 
   self:
-    path: c908_boot
+    path: raptor_e906

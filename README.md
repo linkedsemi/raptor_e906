@@ -1,4 +1,4 @@
-# c908_boot
+# raptor_e906
 
 ## 依赖
 
@@ -10,8 +10,8 @@
 ## 构建
 
 ```bash
-west init -m http://10.10.20.8:8000/houruiying/c908_boot.git c908_ws
-cd c908_ws
+west init -m http://10.10.20.8:8000/sw/raptor_e906.git raptor_c908_boot
+cd raptor_c908_boot
 west update
-west build -b lsraptor_evb c908_boot
+west build -b lsraptor_evb raptor_c908_boot
 ```
