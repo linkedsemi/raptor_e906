@@ -1,0 +1,103 @@
+/* Compile and link check only. Host and business memory values are fixtures. */
+&mbox_memory {
+    reg = <0x00600000 0x8000>;
+    status = "okay";
+};
+
+&mbox {
+    status = "okay";
+    interrupts = <119 3>;
+    intr_clr = <0x605002c4>;
+    peer_intr_set = <0x013001f8>;
+    initiator = <0>;
+
+    mbox_vuart: mbox-consumer-vuart {
+        compatible = "vnd,mbox-consumer";
+        mboxes = <&mbox 1 8 3 8 3>;
+        mbox-names = "mbox";
+    };
+    mbox_mmbi: mbox-consumer-mmbi {
+        compatible = "vnd,mbox-consumer";
+        mboxes = <&mbox 2 12 16 12 16>;
+        mbox-names = "mbox";
+    };
+    mbox_vwire: mbox-consumer-vwire {
+        compatible = "vnd,mbox-consumer";
+        mboxes = <&mbox 3 4 3 4 3>;
+        mbox-names = "mbox";
+    };
+    mbox_reserved: mbox-consumer-reserved {
+        compatible = "vnd,mbox-consumer";
+        mboxes = <&mbox 4 0 0 0 0>;
+        mbox-names = "mbox";
+    };
+    mbox_pcc: mbox-consumer-pcc {
+        compatible = "vnd,mbox-consumer";
+        mboxes = <&mbox 5 8 16 8 16>;
+        mbox-names = "mbox";
+    };
+    mbox_ssif: mbox-consumer-ssif {
+        compatible = "vnd,mbox-consumer";
+        mboxes = <&mbox 6 64 8 64 8>;
+        mbox-names = "mbox";
+    };
+};
+
+/ {
+    espi0: espi@1004000 {
+        compatible = "linkedsemi,ls-espi";
+        status = "okay";
+        reg = <0x01004000 0x4000>;
+        interrupt-parent = <&intc>;
+        interrupts = <60 3>;
+        h2b-vw-base = <0x00600850>;
+        mbox = <&mbox_vwire>;
+
+        sio {
+            compatible = "linkedsemi,ls-sio";
+            status = "okay";
+            port = <0x2e>;
+        };
+    };
+
+    host-kcs {
+        compatible = "linkedsemi,ls-host-kcs";
+        status = "okay";
+        espi_lpc = <&espi0>;
+        port = <0x60 0x64>;
+        kcs-env-addr = <0x00600800>;
+        mbox = <&mbox_consumer_kcs>;
+    };
+
+    host-vuart@60503000 {
+        compatible = "linkedsemi,ls-host-vuart";
+        status = "okay";
+        espi_lpc = <&espi0>;
+        reg = <0x60503000 0x400>;
+        interrupt-parent = <&intc>;
+        interrupts = <142 3>;
+        port = <0x3f8>;
+        clock-source = <0>;
+        up-irq = <4 0>;
+        fifo_base = <0x00600810>;
+        mbox = <&mbox_vuart>;
+    };
+
+    host-pcc {
+        compatible = "linkedsemi,ls-host-pcc";
+        status = "okay";
+        espi_lpc = <&espi0>;
+        ports = <0x80 0x81 0x82 0x83>;
+        pcc-env-addr = <0x00600900>;
+        mbox = <&mbox_pcc>;
+    };
+
+    host-mmbi {
+        compatible = "linkedsemi,ls-host-mmbi";
+        status = "okay";
+        espi_lpc = <&espi0>;
+        host-map-addr-hi = <0>;
+        host-map-addr-lo = <0x10000000>;
+        mbox = <&mbox_mmbi>;
+    };
+};
