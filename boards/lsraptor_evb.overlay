@@ -52,16 +52,6 @@
         mboxes = <&mbox 4 8 16 8 16>;
         mbox-names = "mbox";
     };
-    mbox_reserved: mbox-consumer-reserved {
-        compatible = "vnd,mbox-consumer";
-        mboxes = <&mbox 5 0 0 0 0>;
-        mbox-names = "mbox";
-    };
-    mbox_ssif: mbox-consumer-ssif {
-        compatible = "vnd,mbox-consumer";
-        mboxes = <&mbox 6 64 8 64 8>;
-        mbox-names = "mbox";
-    };
 };
 
 / {
