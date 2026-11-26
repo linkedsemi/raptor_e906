@@ -13,15 +13,9 @@ typedef char boolean;
 #define REG32(_X_)	(*(volatile u32*)((u64)(_X_)))
 #endif
 
-#ifndef TRUE
 #define TRUE		1
-#endif
-#ifndef FALSE
 #define FALSE		0
-#endif
-#ifndef NULL
 #define NULL		0
-#endif
 
 #define	DDR_CLK_26M	    26
 #define	DDR_CLK_133M	133

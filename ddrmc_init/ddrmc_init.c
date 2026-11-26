@@ -581,16 +581,17 @@ void ddrmc_basic_set()
                                                       (dram_info.dram_type == DRAM_DDR5)?0x2:                
                                                                                          0x0);//rf_bg_position
 	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG1_ADDR), 12, 3,(dram_info.dram_type == DRAM_DDR4)?0x2:
-                                                      (dram_info.dram_type == DRAM_DDR5)?0x3:
+                                                      (dram_info.dram_type == DRAM_DDR5)?0x2:
                                                                                          0x0);//drf_bg_mode 
 	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG2_ADDR), 12, 3,(dram_info.dram_type == DRAM_DDR4)?0x2:
-                                                      (dram_info.dram_type == DRAM_DDR5)?0x3:
+                                                      (dram_info.dram_type == DRAM_DDR5)?0x2:
                                                                                          0x1);//drf_bank_mode 
 	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG2_ADDR),  4, 3,(dram_info.dram_type == DRAM_DDR3)?0x1:
                                                       (dram_info.dram_type == DRAM_DDR4)?0x2:
                                                                                          0x2);//drf_row_mode
 	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG2_ADDR),  0, 3,(dram_info.dram_type == DRAM_DDR3)?0x2:0x2);//drf_column_mode
 	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG2_ADDR),  8, 3,(dram_info.dram_type == DRAM_DDR3)?0x4:0x4);//rf_cs_position
+	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG2_ADDR),  16,2,0x1);//rf_cs_mode
 	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG19_ADDR),10, 1,0x0);//rf_force_dual_dburst_mode
     
     
@@ -698,9 +699,10 @@ void ddrphy_basic_set()
         //                                                          (dram_info.dram_type == DRAM_DDR3)?0x4:
         //                                                                                             0x2);//rf_phy_lpddr3_mode, 2: lpddr4; 4:ddr3; 8: ddr4
         //wait_100ns(1);
-	    reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_GEN_CFG0_ADDR), 0, 4, (dram_info.dram_type == DRAM_LP3 )?0x1:
+	    reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_GEN_CFG0_ADDR), 0, 6, (dram_info.dram_type == DRAM_LP3 )?0x1:
                                                                   (dram_info.dram_type == DRAM_DDR4)?0x8:
                                                                   (dram_info.dram_type == DRAM_DDR3)?0x4:
+                                                                  (dram_info.dram_type == DRAM_DDR5)?0x20:
                                                                                                      0x2);//rf_phy_lpddr3_mode, 2: lpddr4; 4:ddr3; 8: ddr4
 
         wait_100ns(1);
@@ -1627,14 +1629,10 @@ void dram_init(u32 ddr_clk,u32 fn)
 	u32 dll_cnt;
 	//ddrmc_freq_sel_search(ddr_clk, &fn);
 	//step1:close ddrmc auto sleep and gate clk enable
-	// 关控制器自动低功耗，避免初始化期间干扰
 	ddrmc_lowpower_set();
 	//step2: ddrphy regs config
-	// 复位控制器 + 下发 PHY 时序 + 设位宽/行列
 	ddrphy_soft_reset();
-	// 下发 PHY 时序（GEN/AC/DS 各 TMG 寄存器）
 	ddrphy_timing_fn();//ddrphy timing fn
-	// 设 PHY 工作模式（DDR4=0x8 等）+ clk dly
 	ddrphy_basic_set();
 	ddrphy_soft_release();
 
@@ -1645,27 +1643,21 @@ void dram_init(u32 ddr_clk,u32 fn)
 
 	//step3:ddrmc regs config
 	ddrmc_soft_reset();
-	// 下发控制器时序（TMG0~TMG19 → 0x180 起）
 	ddrmc_timing_fn();//ddrmc timing fn
-	// 设数据位宽/突发长度/bank/row/column 等
 	ddrmc_basic_set();
 	ddrmc_soft_release();
 //	print_mc_reg();
 	//step4:ddr clk cfg
-	// 输入时钟配置（当前为空实现）
 	ddrmc_clk_cfg(fn);
 	//step5:pll io cfg
 	//DDR_DBG_PRINT("\r\nstep5\r\n");
-	// PHY PLL & IO 上电（force pd/rst → 释放）
 	ddrphy_pll_io_set(fn);
 	//reg_bit_set(DDRPHY_AC0_(PARM_DDRPHY_DS0_CFG3_ADDR), 25, 1, 0x1); //close ecc data slice
 	//step6:master dll lock
 	//DDR_DBG_PRINT("\r\nstep6\r\n");
-	//  初始化 DDRPHY，等 DLL & PLL 锁定
 	ddrphy_master_dll_lock(fn);
 	//print_phy_reg();
 	//update default timing setting
-	// 更新 delay line 生效
 	ddrphy_train_soft_update_ac();
 	ddrphy_train_soft_update_dq();
 
@@ -1673,7 +1665,6 @@ void dram_init(u32 ddr_clk,u32 fn)
 
 	//step7:dram power sequence
 	//DDR_DBG_PRINT("\r\nstep7\r\n");
-	// 颗粒上电时序 + 写 MR + ZQ
 	dram_powerup_seq(fn);
 	//DDR_DBG_PRINT("\r\ndram_powerup_seq pass\r\n");
 }
@@ -2204,7 +2195,7 @@ void dram_info_detect()
 	dram_info.intlv_size=0x40;
 	dram_info.fn_max=3;
 	dram_info.cs_num=0;
-	dram_info.cs0_size=0x10000000; //256MB
+	dram_info.cs0_size=0x10000000;
 	dram_info.cs1_size=0x0;
 	dram_info.mr_reg_cs0=0x0;
 	dram_info.mr_reg_cs1=0x0;
@@ -2520,7 +2511,6 @@ void sdram_init()
 	sdram_print_lockvalue();
 
 	//dram size auto-detect
-	// 确定 DRAM 类型/位宽/容量/频率点
 	dram_info_detect();
 
 	//zq calibration
@@ -2529,7 +2519,6 @@ void sdram_init()
 //    ddrphy_zqc_seq();  
 	//pinmux setting
 	//DDR_DBG_PRINT("\r\npinmux setting\r\n");
-	// CA/DQ 引脚映射（pin swap）
 	ddrphy_pinmux_set();
 //	ddrphy_ca_deskew_pre_set(); //use for debug 
 //
@@ -2537,19 +2526,14 @@ void sdram_init()
 //
 //	ddrphy_dq_deskew_pre_set(); //use for debug
 	DDR_DBG_PRINT("\r\ndram init\r\n");
-	// 频率点 → fn 索引（当前恒返回 0）
 	ddrmc_freq_sel_search(BOOT_FREQ_POINT, &fn);
-	// 主体初始化
 	dram_init(BOOT_FREQ_POINT,fn);
 	//training flow
-	// 复位DDRPHY内部fifo
 	ddrphy_fifo_reset();
 	__raw_writel(DDRMC_BIST_(PARM_DDRMC_BIST_DATA0_ADDR), 0x1);
-	// 训练
 	ddrmc_train_seq(fn);
 	ddrphy_fifo_reset();
 
-	// 开自动刷新
 	ddrmc_auto_refresh_open(fn);
     DDR_DBG_PRINT("\r\nddrmc_auto_refresh_open over\r\n");
 	ddrphy_fifo_reset();
@@ -2585,7 +2569,6 @@ void sdram_init()
 	*6.auto zqc
 	*/
 
-	// 使能低功耗/自动 zqc/cpst 等
 	ddrmc_post_set(fn);
 
 	/***memtest***/
@@ -2600,7 +2583,6 @@ void sdram_init()
 	DDR_DBG_PRINT("\r\ndram_bist_test over\r\n");
 #endif
 
-	// 锁定寄存器访问
 	ddrmc_lock();
 }
 

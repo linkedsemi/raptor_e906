@@ -42,8 +42,9 @@ void ddrphy_train_lpddr4_cadsk(u32 fn);
 void ddrphy_train_lpddr4_ca_pattern(u32 train_phy,u32 core_num);
 void ddrphy_ca_cfg(u32 ddr_clk);
 
-// 牛芯未提供
-void ddrphy_train_ddr5_wr_pattern();
+// 牛芯未包含头文件
+void ddrphy_train_ddr5_wr_pattern_0();
+void ddrphy_train_ddr5_wr_pattern_1();
 void ddrphy_train_ddr5_wrdsk();
 void ddrphy_train_ddr5_wreye(u32 vref_scan,u32 fn);
 void ddrphy_train_ddr5(u32 fn);
