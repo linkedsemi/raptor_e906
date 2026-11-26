@@ -2,49 +2,47 @@
 #include <zephyr/sys/printk.h>
 #include <zephyr/version.h>
 #include <zephyr/irq.h>
-#include "reg_base_addr.h"
 #include "reg_top_dig.h"
-#include "ls_hal_ssiv2.h"
 #include "reg_cpu0_sys.h"
 #include "reg_cpu1_sys.h"
 #include "field_manipulate.h"
 #include "raptor.h"
 #include "ls_hal_iwdgv2.h"
+#include <libfdt.h>
+#include <string.h>
+#include "fit_verify.h"
 
-/* 烧录 / 引导 模式切换：1 = 先写(内嵌固件→flash)；0 = 后读(flash→DDR) */
-#define FLASH_PROGRAM_MODE  0
 #define DDR_KNL             0
 
-#define C908_BOOT_FLASH_OFFSET  0x0
-#define C908_BOOT_SIZE          0x5d00   //23552
+/*
+ * C908 启动镜像包（FIT/ITB），放在 flash 128 KiB 处，由外部工具烧录，
+ * e906 只负责解析并把各 image 搬到 load 地址。
+ *
+ * ITB 内包含（每个 image 节点必须带 load 属性）：
+ *   opensbi      -> 0xc0000000
+ *   u-boot.dtb   -> 0xc0300000   （zsb jump.c: _load_start - 0xF8000）
+ *   zsb          -> 0xc03f8000   （节点名须以 "zsb" 开头，e906 用它作为 C908 复位向量）
+ *   u-boot-nodtb -> 0xc0400000   （U-Boot CONFIG_TEXT_BASE）
+ *
+ * ITB 必须用 mkimage -E（数据放在 FIT 结构之外，不加 -B）生成：元数据约 2KB，
+ * 直接读进 SRAM 解析；不带 -E 的内联数据 ITB 元数据会超过 SRAM 缓冲区，直接报错。
+ */
+#define ITB_FLASH_OFFSET    0x20000U     /* 128 KiB，e906 固件之前 */
+#define ITB_META_BUF_SIZE   0xC00U       /* 3KB：签名后的 FIT 元数据约 0x7C0 */
+#define ITB_MAX_SIZE        0x01000000U  /* 16 MiB 合理性上限 */
+#define ITB_READ_CHUNK      0x10000U     /* 读+哈希分块大小 */
 
-#define FWDYN_LOAD_ADDR     0xc0000000UL   /* DDR 基址 */
-#define FWDYN_FLASH_OFFSET  0x5e00
-#define FWDYN_SIZE_BYTES    0x42000   // 270336
-
-#define DTB_LOAD_ADDR       0xc0300000UL   /* DDR 里的目标地址 */
-#define DTB_FLASH_OFFSET    0x48000
-#define DTB_SIZE_BYTES      0x1c29   //7209
-
-#define ZSB_LOAD_ADDR       0xc03f8000UL
-#define ZSB_FLASH_OFFSET    0x4a000
-#define ZSB_SIZE_BYTES      0x1218   //4632
-
-
-#define IMAGE_LOAD_ADDR     0xc0400000UL
-#define IMAGE_FLASH_OFFSET  0x4b300
-#define IMAGE_SIZE_BYTES    0x1523c00   //22166528
-
-#define BUSYBOX_LOAD_ADDR      0xd0000000
-#define BUSYBOX_FLASH_OFFSET   0x156f000
-#define BUSYBOX_SIZE_BYTES     0x1c9a00   // 1874432
-
-extern const uint8_t _binary_c908_boot_bin_start[];
-extern const uint8_t _binary_fw_dynamic_bin_start[];
-extern const uint8_t _binary_u_boot_dtb_start[];
-extern const uint8_t _binary_zero_stage_boot_bin_start[];
-
-static struct SSIV2_HandleTypeDef g_flash;
+typedef struct boot_media_env{
+    uint32_t reg;
+    uint32_t base_offset;
+    uint8_t cs;
+    void (*init)(struct boot_media_env *env, uint8_t flow, uint32_t base_offset);
+    void (*read)(struct boot_media_env *env, uint32_t offset, uint8_t *buf, uint32_t size);
+} boot_media_env_t;
+extern boot_media_env_t g_boot_media_env;
+/* 来自常驻 boot_ram 的 .bss，地址见 boot_ram_syms.ld */
+extern bool ali_mode;
+extern bool secure_mode;
 
 K_MSGQ_DEFINE(rst_notify_msgq, sizeof(uint32_t), 8, 4);
 
@@ -214,87 +212,308 @@ void pll_clk_cfg()
     //     *(volatile uint32_t *)0x605005d0u = 0;
     // }
 #endif
-
-static void flash_init(void)
+enum BOOT_ECC_CURVE_TYPE
 {
-    g_flash.reg = LSSSIV2;
-    g_flash.slave_select = SLAVE1;
-    HAL_SSIV2_Init(g_flash.reg, 4, 0);
-    hal_flashx_software_reset_v2(g_flash.reg, g_flash.slave_select);
-}
+    BOOT_ECC_Curve_P256 = 3,
+    BOOT_ECC_Curve_P384 = 4,
+    BOOT_ECC_Curve_SM2 = 6,
+};
 
+bool boot_ecc_verify(enum BOOT_ECC_CURVE_TYPE curve, uint8_t *pubkey_x, uint8_t *pubkey_y, uint8_t *msg, uint8_t *sign);
+
+/*
+ * ---------------------------- ITB (FIT) 解析 ----------------------------
+ * ITB 由 mkimage -E 生成（数据在 FIT 结构之外）：FIT 头部 totalsize 约 2KB
+ * （签名后的结构和字符串，约 0x7C0），整块读进 SRAM；image 用
+ * data-offset/data-position + data-size 描述，按偏移直接从 flash 搬到目的地址。
+ */
+
+static uint8_t itb_meta[ITB_META_BUF_SIZE] __aligned(4);
+
+/* 读 flash：走 secure boot 镜像的媒体读回调（g_boot_media_env 见 secureboot_syms.ld）；
+   回调内部会加上 env->base_offset（A/B 分区基准） */
 static void flash_read(uint32_t flash_offset, void *dst, uint32_t size_bytes)
 {
-    hal_flashx_fast_read_v2(g_flash.reg, g_flash.slave_select,
-                            flash_offset, (uint16_t *)dst, size_bytes / 2);
+    g_boot_media_env.read(&g_boot_media_env, flash_offset, dst, size_bytes);
 }
 
-#if FLASH_PROGRAM_MODE
-
-/* NOR flash 页/块大小 */
-#define FLASH_PAGE_SIZE   256
-#define FLASH_BLOCK_SIZE  65536   /* 64KB，块擦除的最小粒度 */
-
-/* 只擦除、不编程：按 64KB 块清空覆盖 [flash_offset, flash_offset+size_bytes) 的区域。
-   擦完为 0xFF，供后续 flash_program() 写入。 */
-static void flash_erase(uint32_t flash_offset, uint32_t size_bytes)
+/* 把 ITB 的 FDT 部分读进可解析的内存，返回 FDT 指针 */
+static const void *itb_get_blob(void)
 {
-    uint32_t start = flash_offset & ~(FLASH_BLOCK_SIZE - 1u);
-    uint32_t end = (flash_offset + size_bytes + FLASH_BLOCK_SIZE - 1u)
-                   & ~(FLASH_BLOCK_SIZE - 1u);
+    uint32_t totalsize;
+    uint32_t read_size;
 
-    for (uint32_t a = start; a < end; a += FLASH_BLOCK_SIZE) {
-        printk("1\n");
-        hal_flashx_block_64K_erase_v2(g_flash.reg, g_flash.slave_select, a);
+    flash_read(ITB_FLASH_OFFSET, itb_meta, sizeof(struct fdt_header));
+    if (fdt_magic(itb_meta) != FDT_MAGIC) {
+        printk("itb: bad magic 0x%x at flash 0x%x\n",
+               (uint32_t)fdt_magic(itb_meta), ITB_FLASH_OFFSET);
+        return NULL;
     }
+
+    totalsize = fdt_totalsize(itb_meta);
+    if (totalsize < sizeof(struct fdt_header) || totalsize > ITB_MAX_SIZE) {
+        printk("itb: bad totalsize %u\n", totalsize);
+        return NULL;
+    }
+
+    /* 只支持 mkimage -E：数据在 FIT 结构外，元数据能放进 SRAM。
+       内联数据 ITB 的 totalsize 约 630KB，直接拒绝。 */
+    read_size = (totalsize + 3U) & ~3U;   /* quad read 按 4 字节为单位 */
+    if (read_size > ITB_META_BUF_SIZE) {
+        printk("itb: totalsize %u > %u, build ITB with mkimage -E\n",
+               totalsize, ITB_META_BUF_SIZE);
+        return NULL;
+    }
+
+    flash_read(ITB_FLASH_OFFSET, itb_meta, read_size);
+    return itb_meta;
 }
 
-/* 只编程、不擦除：把 src 处 size_bytes 字节按 256B 页写到 flash_offset。
-   调用前须先 flash_erase() 清空目标区域。 */
-static void flash_program(uint32_t flash_offset, const void *src, uint32_t size_bytes)
-{
-    const uint8_t *p = (const uint8_t *)src;
-    uint32_t addr = flash_offset;
-    uint32_t remaining = size_bytes;
+/*
+ * ------------------------------- 验签 -------------------------------
+ * FIT 只对整个 configuration（conf-1）签一个名，不对单个 image 签名。
+ * signature-1 覆盖根节点、conf-1 以及它引用的各 image 节点和这些节点的
+ * hash-N 子节点；image 数据本身不在签名区域里，靠受签名保护的
+ * hash-N.value 来校验。
+ *
+ * 流程：
+ *   1. itb_verify_config()：校验 configuration 签名（算法见 fit_verify.c，
+ *      取自 U-Boot image-fit-sig.c/fdt_region.c；支持 SM3+SM2、SHA-384+ECDSA）；
+ *   2. itb_read_image()：从 flash 分块搬到 DDR，搬运过程中更新哈希；
+ *   3. itb_check_image_hash()：把 digest 与该 image 的 hash-N.value 比对。
+ *
+ * secure_mode=0 时整体不验签；secure_mode=1 时强制校验。
+ * 公钥由 FIT 签名节点的 pubkey_slot 指定：fit_verify.c 按槽位从
+ * otp_cfg.key_header 取 type/length/offset，再从 OTP 读出公钥，
+ * 槽位无效/类型不符/没有公钥时直接失败（fail-closed）。
+ */
 
-    while (remaining) {
-        uint32_t chunk = FLASH_PAGE_SIZE - (addr & (FLASH_PAGE_SIZE - 1u));
-        if (chunk > remaining) {
-            chunk = remaining;
+static void itb_hash_init(const char *algo)
+{
+    fit_hash_init(algo);
+}
+
+static void itb_hash_update(const void *data, uint32_t len)
+{
+    fit_hash_update(data, len);
+}
+
+static void itb_hash_final(uint8_t *digest)
+{
+    fit_hash_final(digest);
+}
+
+static bool itb_verify_config(const void *fit)
+{
+    int ret;
+
+    if (!secure_mode) {
+        printk("itb: secure_mode=0, skip config signature check\n");
+        return true;
+    }
+
+    ret = fit_verify_config(fit);
+    if (ret != 0) {
+        printk("itb: config signature verify failed (%d), refuse to boot\n",
+               ret);
+        return false;
+    }
+
+    return true;
+}
+
+static bool itb_check_image_hash(const void *fit, int node,
+                                 const uint8_t *digest)
+{
+    return fit_check_image_hash(fit, node, digest);
+}
+
+/* 从 flash 分块搬到 dst；hash_algo 非 NULL 时同步更新哈希
+   （SM3/SHA-384），为 NULL 时只搬运、不计算。
+   目的地址需预留 round_up(size, 4) 字节（quad read 按 4 字节为单位）。 */
+static void itb_read_image(uint32_t flash_off, void *dst, uint32_t size,
+                           const char *hash_algo, uint8_t *digest)
+{
+    uint32_t done = 0;
+
+    if (hash_algo != NULL) {
+        itb_hash_init(hash_algo);
+    }
+    while (done < size) {
+        uint32_t chunk = size - done;
+        uint8_t *p = (uint8_t *)dst + done;
+
+        if (chunk > ITB_READ_CHUNK) {
+            chunk = ITB_READ_CHUNK;
         }
-        hal_flashx_page_program_v2(g_flash.reg, g_flash.slave_select,
-                                   addr, (uint8_t *)p, (uint16_t)chunk);
-        addr += chunk;
-        p += chunk;
-        remaining -= chunk;
+        flash_read(flash_off + done, p, (chunk + 3U) & ~3U);
+        if (hash_algo != NULL) {
+            itb_hash_update(p, chunk);
+        }
+        done += chunk;
+    }
+    if (hash_algo != NULL) {
+        itb_hash_final(digest);
     }
 }
-#endif
 
+/* 节点名是否表示 zsb（"zsb" / "zsb@1" / "zsb-1" ...） */
+static bool itb_is_zsb_node(const char *name)
+{
+    return name != NULL && name[0] == 'z' && name[1] == 's' && name[2] == 'b';
+}
+
+/* 解析 /images 下所有子节点，按 load 地址把镜像从 flash 搬到 DDR。
+   *zsb_addr 返回 zsb 节点的 load 地址（用作 C908 复位向量）。
+   返回成功搬运的镜像个数，负数表示失败。 */
+static int itb_load_images(uint32_t *zsb_addr)
+{
+    const void *fit = itb_get_blob();
+    uint32_t data_base;
+    int images, node, loaded = 0;
+    bool zsb_found = false;
+    uint8_t digest[48];   /* 最长 SHA-384 */
+    int err;
+
+    if (fit == NULL) {
+        return -1;
+    }
+
+    err = fdt_check_header(fit);
+    if (err) {
+        printk("itb: bad header: %s\n", fdt_strerror(err));
+        return err;
+    }
+    err = fdt_check_full(fit, (size_t)fdt_totalsize(fit));
+    if (err) {
+        printk("itb: invalid fit: %s\n", fdt_strerror(err));
+        return err;
+    }
+
+    images = fdt_path_offset(fit, "/images");
+    if (images < 0) {
+        printk("itb: /images not found: %s\n", fdt_strerror(images));
+        return images;
+    }
+
+    /* configuration 签名：secure_mode=1 时强制（没有公钥直接失败），
+       secure_mode=0 时跳过 */
+    if (!itb_verify_config(fit)) {
+        printk("itb: configuration signature verify failed\n");
+        return -FDT_ERR_BADVALUE;
+    }
+
+    /* 外部数据模式的 data-offset 以 4 字节对齐的 totalsize 为基准 */
+    data_base = (fdt_totalsize(fit) + 3U) & ~3U;
+
+    fdt_for_each_subnode(node, fit, images) {
+        const char *name = fdt_get_name(fit, node, NULL);
+        const fdt32_t *load, *dsize, *doff, *dpos;
+        const char *hash_algo;
+        uint64_t dst, flash_off64;
+        uint32_t size, flash_off;
+        int len;
+
+        load = fdt_getprop(fit, node, "load", &len);
+        if (load == NULL || (len != 4 && len != 8)) {
+            printk("itb: %s: missing/invalid load property\n", name);
+            return -FDT_ERR_NOTFOUND;
+        }
+        dst = (len == 8) ? fdt64_ld((const fdt64_t *)load) : fdt32_ld(load);
+        /* boot_ram 的 quad read 走 AXI 内部 DMA，目的地址必须 4 字节对齐 */
+        if (dst == 0 || dst > 0xffffffffULL || (dst & 3U) != 0U) {
+            printk("itb: %s: bad load address 0x%x\n", name, (uint32_t)dst);
+            return -FDT_ERR_BADVALUE;
+        }
+
+        dsize = fdt_getprop(fit, node, "data-size", &len);
+        doff = fdt_getprop(fit, node, "data-offset", NULL);
+        dpos = fdt_getprop(fit, node, "data-position", NULL);
+
+        if (dsize == NULL || len != 4) {
+            printk("itb: %s: no data-size (ITB must be built with mkimage -E)\n",
+                   name);
+            return -FDT_ERR_NOTFOUND;
+        }
+        size = fdt32_ld(dsize);
+        if (doff != NULL) {
+            flash_off64 = (uint64_t)ITB_FLASH_OFFSET + data_base + fdt32_ld(doff);
+        } else if (dpos != NULL) {
+            flash_off64 = (uint64_t)ITB_FLASH_OFFSET + fdt32_ld(dpos);
+        } else {
+            printk("itb: %s: no data-offset/data-position\n", name);
+            return -FDT_ERR_NOTFOUND;
+        }
+
+        if (size == 0 || size > ITB_MAX_SIZE ||
+            flash_off64 < ITB_FLASH_OFFSET ||
+            flash_off64 + size > (uint64_t)ITB_FLASH_OFFSET + ITB_MAX_SIZE) {
+            printk("itb: %s: bad data range (flash 0x%x, size %u)\n",
+                   name, (uint32_t)flash_off64, size);
+            return -FDT_ERR_BADVALUE;
+        }
+        flash_off = (uint32_t)flash_off64;
+
+        /* image hash：只要存在 hash-N 就搬运时计算并比对，
+           与公钥 / secure_mode 无关；没有 hash-N 则跳过 */
+        hash_algo = fit_get_image_hash_algo(fit, node);
+
+        printk("itb: %s: %u B, hash %s, flash 0x%x -> 0x%x\n",
+               name, size, hash_algo != NULL ? hash_algo : "skipped",
+               flash_off, (uint32_t)dst);
+        itb_read_image(flash_off, (void *)(uintptr_t)dst, size, hash_algo,
+                       digest);
+        if (hash_algo != NULL && !itb_check_image_hash(fit, node, digest)) {
+            printk("itb: %s: hash check failed\n", name);
+            return -FDT_ERR_BADVALUE;
+        }
+        if (itb_is_zsb_node(name)) {
+            *zsb_addr = (uint32_t)dst;
+            zsb_found = true;
+        }
+        loaded++;
+    }
+
+    if (loaded == 0) {
+        printk("itb: no image loaded\n");
+        return -FDT_ERR_NOTFOUND;
+    }
+    if (!zsb_found) {
+        printk("itb: no zsb image (node name must start with \"zsb\")\n");
+        return -FDT_ERR_NOTFOUND;
+    }
+
+    return loaded;
+}
 
 void boot_c908(void)
 {
-    printk("step3 flash_read fwdyn/u-boot/zsb/image/busybox\n");
-    flash_read(FWDYN_FLASH_OFFSET, (void *)FWDYN_LOAD_ADDR, FWDYN_SIZE_BYTES);
-    printk("fw_dynamic.bin copy done\n");
-    flash_read(DTB_FLASH_OFFSET, (void *)DTB_LOAD_ADDR, DTB_SIZE_BYTES);
-    printk("u-boot.dtb copy done\n");
-    flash_read(ZSB_FLASH_OFFSET, (void *)ZSB_LOAD_ADDR, ZSB_SIZE_BYTES);
-    printk("zero_stage_boot.bin copy done\n");
-    flash_read(IMAGE_FLASH_OFFSET, (void *)IMAGE_LOAD_ADDR, IMAGE_SIZE_BYTES);
-    printk("image.bin copy done\n");
-    flash_read(BUSYBOX_FLASH_OFFSET, (void *)BUSYBOX_LOAD_ADDR, BUSYBOX_SIZE_BYTES);
-    printk("busybox.cpio copy done\n");
+    int loaded;
+    uint32_t zsb_addr = 0;
 
-    // 4. 校验
-    printk("step4 verify TODO\n");
+    // 3. 解析 ITB（flash 0x20000），验 configuration 签名，再把
+    //    opensbi/u-boot.dtb/zsb/u-boot-nodtb 搬到各自 load 地址；
+    //    搬运过程中计算 SM3/SHA-384 并与各 image 的 hash-N 比对。
+    //    Linux Image/busybox 由 U-Boot 自己从 flash 加载。
+    printk("step3 itb parse+verify @0x%x\n", ITB_FLASH_OFFSET);
+    loaded = itb_load_images(&zsb_addr);
+    if (loaded < 0) {
+        printk("itb load/verify failed (%d), c908 not released\n", loaded);
+        return;
+    }
+    printk("itb: %d images loaded, zsb 0x%x\n", loaded, zsb_addr);
+
+    // 4. 校验已并入 itb_load_images()：secure_mode=1 且有公钥时校验
+    //    configuration 签名和 image hash，否则跳过
+    printk("step4 verify handled in itb_load_images()\n");
 
 
-    // 5. 释放C908复位；复位释放之前要设置c908启动地址；4个核的复位要一起释放，启动地址一样
-    CPU0_SYS_CFG -> CPU_SYS_SOFT_CORE0_RVBA_L = 0xc03f8000;
-    CPU0_SYS_CFG -> CPU_SYS_SOFT_CORE1_RVBA_L = 0xc03f8000;
-    CPU0_SYS_CFG -> CPU_SYS_SOFT_CORE2_RVBA_L = 0xc03f8000;
-    CPU0_SYS_CFG -> CPU_SYS_SOFT_CORE3_RVBA_L = 0xc03f8000;
+    // 5. 释放C908复位；启动地址取 ITB 里 zsb 节点的 load；
+    //    4个核的复位要一起释放，启动地址一样
+    CPU0_SYS_CFG -> CPU_SYS_SOFT_CORE0_RVBA_L = zsb_addr;
+    CPU0_SYS_CFG -> CPU_SYS_SOFT_CORE1_RVBA_L = zsb_addr;
+    CPU0_SYS_CFG -> CPU_SYS_SOFT_CORE2_RVBA_L = zsb_addr;
+    CPU0_SYS_CFG -> CPU_SYS_SOFT_CORE3_RVBA_L = zsb_addr;
 
     CPU0_SYS_CFG -> CPU_SYS_SOFT_APB_BASE_L = 0x0;
     CPU0_SYS_CFG -> CPU_SYS_SOFT_APB_BASE_H = 0x40;
@@ -347,20 +566,13 @@ static void c908_rst_irq_config(void)
 int main(void)
 {
     uint32_t token;
-    c908_rst_irq_config();
     HAL_IWDG_DeInit(IWDT0);
+
+    c908_rst_irq_config();
     /* 1. PLL 1G时钟 SRAM 400M*/
     printk("step1 pll clk cfg\n");
     // pll_clk_cfg();  //fpga 不生效
-    flash_init();
 
-#if FLASH_PROGRAM_MODE
-    flash_erase(0x0, ZSB_FLASH_OFFSET + ZSB_SIZE_BYTES);
-    flash_program(C908_BOOT_FLASH_OFFSET, _binary_c908_boot_bin_start, C908_BOOT_SIZE);
-    flash_program(DTB_FLASH_OFFSET, _binary_u_boot_dtb_start, DTB_SIZE_BYTES);
-    flash_program(ZSB_FLASH_OFFSET, _binary_zero_stage_boot_bin_start, ZSB_SIZE_BYTES);
-    while(1);
-#else
     // 开 DDR 时钟
     REG_FIELD_WR(CPU1_SYS_CFG -> DDR_SYS_CFG_REG1, DDR_SYS_APB_CLK_CLK_CG0_0, 0x1);
     REG_FIELD_WR(CPU1_SYS_CFG -> DDR_SYS_CFG_REG1, DDR_SYS_DDRPHY_PCLK_CLK_CG0_1, 0x1);
@@ -383,5 +595,4 @@ int main(void)
         boot_c908();
         printk("boot done, back to wait\n");
     }
-#endif
 }
