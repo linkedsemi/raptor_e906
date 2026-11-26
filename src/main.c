@@ -33,9 +33,10 @@
 #define ITB_FLASH_OFFSET    0x20000U     /* 128 KiB，e906 固件之前 */
 #define ITB_META_BUF_SIZE   0xC00U       /* 3KB：签名后的 FIT 元数据约 0x7C0 */
 #define ITB_MAX_SIZE        0x01000000U  /* 16 MiB 合理性上限 */
-/* 双缓冲暂存区：0x00600000 起的 128KB，两块各 64KB */
-#define ITB_STAGE_ADDR       0x00600000U
-#define ITB_STAGE_BLOCK_SIZE 0x10000U
+/* 双缓冲暂存区：0x00608000 起的 96KB，两块各 48KB
+   （0x600000-0x608000 是 ROM 的 RAM/SHARE，不能覆盖） */
+#define ITB_STAGE_ADDR       0x00608000U
+#define ITB_STAGE_BLOCK_SIZE 0xC000U
 
 typedef struct boot_media_env{
     uint32_t reg;
@@ -345,7 +346,8 @@ static void itb_flash_read_wait(void)
 /*
  * 异步 DMA：直接配置 CPU0 AHB 上的 DMA0（DW AXI DMA）做 M2M 拷贝，
  * 不链接 dmacv3 HAL。32 位传输时 block_ts 只有 12 位（最多 4095 项 =
- * 16380 B），64 KiB 的块拆成多个 block 用 LLI 串起来，由硬件自动续传；
+ * 16380 B），一个 48 KiB 的 staging 块拆成多个 block 用 LLI 串起来，
+ * 由硬件自动续传；
  * itb_dma_wait() 只等整条链完成（TFR 在最后一个 block 后置位）。
  * 目的地址按 4 字节向上取整，和 quad read 的约定一致。
  */
