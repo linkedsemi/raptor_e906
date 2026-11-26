@@ -2,7 +2,7 @@ manifest:
   projects:
     - name: zephyr
       url: http://10.10.20.8:8000/sw/zephyr.git
-      revision: b6d7769fcc82c3d7836aac15d0311916a9f0284b
+      revision: af04b448915214cf91a1a14dd774aa002ad402f6
       import:
         name-allowlist:
           - picolibc
