@@ -15,8 +15,6 @@
 #include <string.h>
 #include "fit_verify.h"
 
-#define DDR_KNL             0
-
 /*
  * C908 启动镜像包（FIT/ITB），放在 flash 128 KiB 处，由外部工具烧录，
  * e906 只负责解析并把各 image 搬到 load 地址。
@@ -56,6 +54,8 @@ extern void ssi_flash_quad_read_internal_async(reg_axi_ssi_t *reg,
                                                uint32_t offset, void *data,
                                                uint16_t length_minus_1);
 
+extern void sdram_init();
+
 K_MSGQ_DEFINE(rst_notify_msgq, sizeof(uint32_t), 8, 4);
 
 void pll_clk_cfg()
@@ -67,13 +67,6 @@ void pll_clk_cfg()
     TOP_DIG_CFG -> VPLL_CTL0 = 0x894a1452;
 }
 
-#if DDR_KNL
-    extern void sdram_init(void);
-    void knl_ddr_init()
-    {
-        sdram_init();
-    }
-#else
     // #define FPGA_DDR32(off) (*(volatile uint32_t *)(0xa4010000u + (off)))
     // void fpga_ddr_init(void)
     // {
@@ -223,7 +216,6 @@ void pll_clk_cfg()
     //     *(volatile uint32_t *)0x605005ccu = 0;
     //     *(volatile uint32_t *)0x605005d0u = 0;
     // }
-#endif
 enum BOOT_ECC_CURVE_TYPE
 {
     BOOT_ECC_Curve_P256 = 3,
@@ -735,11 +727,8 @@ int main(void)
     REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG1, CPU0_SYS_DMA0_AHB_CLK_CLK_CG0_1, 0x1);
     //2. 初始化和训练
     printk("step2 ddr init\n");
-#if DDR_KNL
-    knl_ddr_init();
-#else
+    sdram_init();
     // fpga_ddr_init();
-#endif
 
     token = 1;
     k_msgq_put(&rst_notify_msgq, &token, K_NO_WAIT);
