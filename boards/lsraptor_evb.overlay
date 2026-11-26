@@ -1,15 +1,10 @@
 /* Compile and link check only. Host and business memory values are fixtures. */
 &mbox_memory {
-    reg = <0x00600000 0x8000>;
     status = "okay";
 };
 
 &mbox {
     status = "okay";
-    interrupts = <119 3>;
-    intr_clr = <0x605002c4>;
-    peer_intr_set = <0x013001f8>;
-    initiator = <0>;
 
     /*
      * 通道节点集中在此声明（板级 DTS 只保留 &mbox 控制器属性）。
@@ -25,7 +20,7 @@
      *   ch0 KCS 4x3 | ch1 VUART 8x3 | ch2 VWIRE 4x3 | ch3 PCC 8x16
      *   ch4 MMBI 8x16 | ch5 reserved | ch6 SSIF 64x8
      */
-    mbox_consumer_kcs: mbox-consumer_kcs {
+    mbox_kcs: mbox-consumer-kcs {
         compatible = "vnd,mbox-consumer";
         /* ch0, TX 4B x 3, RX 4B x 3 —— 出自 MailBox 通信方案.md */
         mboxes = <&mbox 0 4 3 4 3>;
@@ -61,7 +56,7 @@
         reg = <0x01004000 0x4000>;
         interrupt-parent = <&intc>;
         interrupts = <60 3>;
-        h2b-vw-base = <0x00600850>;
+        h2b-vw-base = <0x00608850>;
         mbox = <&mbox_vwire>;
 
         sio {
@@ -76,8 +71,8 @@
         status = "okay";
         espi_lpc = <&espi0>;
         port = <0x60 0x64>;
-        kcs-env-addr = <0x00600800>;
-        mbox = <&mbox_consumer_kcs>;
+        kcs-env-addr = <0x00608800>;
+        mbox = <&mbox_kcs>;
     };
 
     host-vuart@60503000 {
@@ -90,7 +85,7 @@
         port = <0x3f8>;
         clock-source = <0>;
         up-irq = <4 0>;
-        fifo_base = <0x00600810>;
+        fifo_base = <0x00608810>;
         mbox = <&mbox_vuart>;
     };
 
@@ -99,7 +94,7 @@
         status = "okay";
         espi_lpc = <&espi0>;
         ports = <0x80 0x81 0x82 0x83>;
-        pcc-env-addr = <0x00600900>;
+        pcc-env-addr = <0x00608900>;
         mbox = <&mbox_pcc>;
     };
 
