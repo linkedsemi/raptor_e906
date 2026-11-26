@@ -2,6 +2,7 @@
 #include <zephyr/sys/printk.h>
 #include <zephyr/version.h>
 #include <zephyr/irq.h>
+#include <zephyr/cache.h>
 #include "reg_top_dig.h"
 #include "reg_cpu0_sys.h"
 #include "reg_cpu1_sys.h"
@@ -14,7 +15,6 @@
 #include <libfdt.h>
 #include <string.h>
 #include "fit_verify.h"
-
 /*
  * C908 启动镜像包（FIT/ITB），放在 flash 128 KiB 处，由外部工具烧录，
  * e906 只负责解析并把各 image 搬到 load 地址。
@@ -471,7 +471,6 @@ static void itb_read_image(uint32_t flash_off, void *dst, uint32_t size,
 
         /* 等当前块读完成 */
         itb_flash_read_wait();
-
         /* 2/3. 启动下一块读（另一块暂存区），与 hash/DMA 并行 */
         if (next_chunk != 0U) {
             itb_flash_read_async(flash_off + next_done,
@@ -481,6 +480,8 @@ static void itb_read_image(uint32_t flash_off, void *dst, uint32_t size,
 
         /* 当前块 DMA 到目标地址，与 hash 并行 */
         itb_dma_copy_async(stage, (uint8_t *)dst + done, chunk);
+
+        sys_cache_data_invd_range(stage,ITB_STAGE_BLOCK_SIZE);
 
         /* 当前块 hash（同步接口，按块顺序） */
         if (hash_algo != NULL) {
