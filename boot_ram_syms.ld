@@ -8,5 +8,8 @@
  */
  
 /* boot_ram 的状态标志（.bss）：由 boot_ram 启动时按 pin/OTP 设置 */
-secure_mode              = 0x00500e48;
-ali_mode                 = 0x00500e49;
+secure_mode              = 0x00500e4c;
+ali_mode                 = 0x00500e4d;
+
+/* 异步 SSI 读触发：itb_flash_read_async() 调用，等待由 SSIENR 轮询完成 */
+ssi_flash_quad_read_internal_async = 0x0050020e;

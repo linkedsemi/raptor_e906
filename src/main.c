@@ -6,6 +6,9 @@
 #include "reg_cpu0_sys.h"
 #include "reg_cpu1_sys.h"
 #include "field_manipulate.h"
+#include "reg_ssiv2_type.h"
+#include "reg_dmacv3_type.h"
+#include "reg_base_addr.h"
 #include "raptor.h"
 #include "ls_hal_iwdgv2.h"
 #include <libfdt.h>
@@ -30,7 +33,9 @@
 #define ITB_FLASH_OFFSET    0x20000U     /* 128 KiB，e906 固件之前 */
 #define ITB_META_BUF_SIZE   0xC00U       /* 3KB：签名后的 FIT 元数据约 0x7C0 */
 #define ITB_MAX_SIZE        0x01000000U  /* 16 MiB 合理性上限 */
-#define ITB_READ_CHUNK      0x10000U     /* 读+哈希分块大小 */
+/* 双缓冲暂存区：0x00600000 起的 128KB，两块各 64KB */
+#define ITB_STAGE_ADDR       0x00600000U
+#define ITB_STAGE_BLOCK_SIZE 0x10000U
 
 typedef struct boot_media_env{
     uint32_t reg;
@@ -43,6 +48,12 @@ extern boot_media_env_t g_boot_media_env;
 /* 来自常驻 boot_ram 的 .bss，地址见 boot_ram_syms.ld */
 extern bool ali_mode;
 extern bool secure_mode;
+
+/* 常驻 boot_ram 导出的异步 SSI 读触发（地址见 boot_ram_syms.ld） */
+extern void ssi_flash_quad_read_internal_async(reg_axi_ssi_t *reg,
+                                               uint8_t slave_select,
+                                               uint32_t offset, void *data,
+                                               uint16_t length_minus_1);
 
 K_MSGQ_DEFINE(rst_notify_msgq, sizeof(uint32_t), 8, 4);
 
@@ -280,28 +291,13 @@ static const void *itb_get_blob(void)
  *   1. itb_verify_config()：校验 configuration 签名（算法见 fit_verify.c，
  *      取自 U-Boot image-fit-sig.c/fdt_region.c；支持 SM3+SM2、SHA-384+ECDSA）；
  *   2. itb_read_image()：从 flash 分块搬到 DDR，搬运过程中更新哈希；
- *   3. itb_check_image_hash()：把 digest 与该 image 的 hash-N.value 比对。
+ *   3. fit_check_image_hash()：把 digest 与该 image 的 hash-N.value 比对。
  *
  * secure_mode=0 时整体不验签；secure_mode=1 时强制校验。
  * 公钥由 FIT 签名节点的 pubkey_slot 指定：fit_verify.c 按槽位从
  * otp_cfg.key_header 取 type/length/offset，再从 OTP 读出公钥，
  * 槽位无效/类型不符/没有公钥时直接失败（fail-closed）。
  */
-
-static void itb_hash_init(const char *algo)
-{
-    fit_hash_init(algo);
-}
-
-static void itb_hash_update(const void *data, uint32_t len)
-{
-    fit_hash_update(data, len);
-}
-
-static void itb_hash_final(uint8_t *digest)
-{
-    fit_hash_final(digest);
-}
 
 static bool itb_verify_config(const void *fit)
 {
@@ -322,38 +318,191 @@ static bool itb_verify_config(const void *fit)
     return true;
 }
 
-static bool itb_check_image_hash(const void *fit, int node,
-                                 const uint8_t *digest)
+/*
+ * 异步 flash 读：从 flash_off 读 size 字节到 dst，函数返回时读还在后台进行，
+ * 由 itb_flash_read_wait() 等待完成。size 已按 4 字节取整，且不超过 64 KiB
+ * （boot_ram quad read 的单次上限，CTRLR1 为 16 位）。
+ */
+static void itb_flash_read_async(uint32_t flash_off, void *dst, uint32_t size)
 {
-    return fit_check_image_hash(fit, node, digest);
+    ssi_flash_quad_read_internal_async(
+        (reg_axi_ssi_t *)(uintptr_t)g_boot_media_env.reg,
+        g_boot_media_env.cs,
+        g_boot_media_env.base_offset + flash_off, dst,
+        (uint16_t)(size - 1U));
 }
 
-/* 从 flash 分块搬到 dst；hash_algo 非 NULL 时同步更新哈希
-   （SM3/SHA-384），为 NULL 时只搬运、不计算。
-   目的地址需预留 round_up(size, 4) 字节（quad read 按 4 字节为单位）。 */
+/* 等待当前（及之前）发起的异步 flash 读全部完成 */
+static void itb_flash_read_wait(void)
+{
+    reg_axi_ssi_t *reg = (reg_axi_ssi_t *)(uintptr_t)g_boot_media_env.reg;
+
+    /* 与 boot_ram 的同步实现一致：传输完成时 SSIENR 自动清零 */
+    while (reg->ddress_block.SSIENR != 0U) {
+    }
+}
+
+/*
+ * 异步 DMA：直接配置 CPU0 AHB 上的 DMA0（DW AXI DMA）做 M2M 拷贝，
+ * 不链接 dmacv3 HAL。32 位传输时 block_ts 只有 12 位（最多 4095 项 =
+ * 16380 B），64 KiB 的块拆成多个 block 用 LLI 串起来，由硬件自动续传；
+ * itb_dma_wait() 只等整条链完成（TFR 在最后一个 block 后置位）。
+ * 目的地址按 4 字节向上取整，和 quad read 的约定一致。
+ */
+#define ITB_DMA_CH            0U
+#define ITB_DMA_MAX_ITEMS     4095U
+#define ITB_DMA_BLOCK_BYTES   (ITB_DMA_MAX_ITEMS * 4U)
+#define ITB_DMA_MAX_BLOCKS    ((ITB_STAGE_BLOCK_SIZE + ITB_DMA_BLOCK_BYTES - 1U) / \
+                               ITB_DMA_BLOCK_BYTES)
+/* CTL0：M2M、32 位、地址自增、1 项突发（与 HAL 的 M2M 默认一致）；
+ * LLP 位让硬件从 LLI 里取下一块的 SAR/DAR/CTL */
+#define ITB_DMA_CTL0          ((2U << DMAC_DST_TR_WIDTH_POS) | \
+                               (2U << DMAC_SRC_TR_WIDTH_POS))
+#define ITB_DMA_LLP_BITS      (DMAC_LLP_DST_EN_MASK | DMAC_LLP_SRC_EN_MASK)
+/* CFG1：fifo_mode=1、protctl=1 */
+#define ITB_DMA_CFG1          ((1U << DMAC_FIFO_MODE_POS) | \
+                               (1U << DMAC_PROTCTL_POS))
+
+/* 硬件 LLI 格式：SAR/DAR/LLP/CTL[0]/CTL[1]/SSTAT/DSTAT，共 28 B */
+struct itb_dma_lli {
+    uint32_t sar;
+    uint32_t dar;
+    uint32_t llp;
+    uint32_t ctl;
+    uint32_t ctl_hi;
+    uint32_t sstat;
+    uint32_t dstat;
+};
+
+/* 第一块写通道寄存器，后续块放这里；LLP 低 2 位是 LMS，要求 4 字节对齐 */
+static struct itb_dma_lli itb_dma_chain[ITB_DMA_MAX_BLOCKS - 1U] __aligned(4);
+
+static void itb_dma_start(const void *src, void *dst, uint32_t items, uint32_t llp)
+{
+    reg_dmac_t *dma = (reg_dmac_t *)(uintptr_t)REG_DMA0_BASE;
+    dw_dmac_ch_reg_t *ch = &dma->CH[ITB_DMA_CH];
+
+    ch->SAR = (uint32_t)(uintptr_t)src;
+    ch->DAR = (uint32_t)(uintptr_t)dst;
+    ch->LLP = llp;
+    ch->CTL[0] = ITB_DMA_CTL0 | (llp != 0U ? ITB_DMA_LLP_BITS : 0U);
+    ch->CTL[1] = items;
+    ch->CFG[0] = 0;
+    ch->CFG[1] = ITB_DMA_CFG1;
+    ch->SGR = 0;
+    ch->DSR = 0;
+    dma->EN = 1U;
+    dma->CLEARTFR = 1U << ITB_DMA_CH;
+    dma->CHEN = (1U << (8U + ITB_DMA_CH)) | (1U << ITB_DMA_CH);
+}
+
+static void itb_dma_copy_async(const void *src, void *dst, uint32_t size)
+{
+    const uint8_t *s = src;
+    uint8_t *d = dst;
+    uint32_t off, bytes, i;
+
+    size = (size + 3U) & ~3U;
+
+    bytes = MIN(size, ITB_DMA_BLOCK_BYTES);
+    off = bytes;
+    for (i = 0; off < size; i++) {
+        uint32_t n = MIN(size - off, ITB_DMA_BLOCK_BYTES);
+        bool more = (off + n) < size;
+
+        itb_dma_chain[i].sar = (uint32_t)(uintptr_t)(s + off);
+        itb_dma_chain[i].dar = (uint32_t)(uintptr_t)(d + off);
+        itb_dma_chain[i].llp = more ?
+            (uint32_t)(uintptr_t)&itb_dma_chain[i + 1] : 0U;
+        itb_dma_chain[i].ctl = ITB_DMA_CTL0 |
+            (more ? ITB_DMA_LLP_BITS : 0U);
+        itb_dma_chain[i].ctl_hi = n / 4U;
+        itb_dma_chain[i].sstat = 0;
+        itb_dma_chain[i].dstat = 0;
+        off += n;
+    }
+
+    /* 让 LLI 写入对 DMA 可见后再启动通道 */
+    __sync_synchronize();
+    itb_dma_start(src, dst, bytes / 4U,
+                  (size > bytes) ? (uint32_t)(uintptr_t)&itb_dma_chain[0] : 0U);
+}
+
+/* 等待已发起的异步 DMA 全部完成 */
+static void itb_dma_wait(void)
+{
+    reg_dmac_t *dma = (reg_dmac_t *)(uintptr_t)REG_DMA0_BASE;
+
+    /* DW DMA 的 TFR 在整条 LLI 链完成后置位 */
+    while ((dma->RAWTFR & (1U << ITB_DMA_CH)) == 0U) {
+    }
+    /* 兜底：确认通道已自动关闭（整条链结束） */
+    while ((dma->CHEN & (1U << ITB_DMA_CH)) != 0U) {
+    }
+    dma->CLEARTFR = 1U << ITB_DMA_CH;
+}
+
+static uint8_t *itb_stage_block(uint32_t index)
+{
+    return (uint8_t *)(uintptr_t)(ITB_STAGE_ADDR +
+                                  index * ITB_STAGE_BLOCK_SIZE);
+}
+
+/*
+ * 从 flash 分块搬到 dst，双缓冲流水：
+ *   1. 先把第一块读到暂存区 0；
+ *   2. 块读完成后对块做 hash、用 DMA 搬到目标地址，同时 flash 继续读下一块；
+ *   3. 下一块读完成后同样 hash + DMA，同时 flash 读回第一块，如此往复。
+ * hash_algo 非 NULL 时对每块做哈希（按块顺序），为 NULL 时只搬运。
+ * 目的地址需预留 round_up(size, 4) 字节（quad read 按 4 字节为单位）。
+ */
 static void itb_read_image(uint32_t flash_off, void *dst, uint32_t size,
                            const char *hash_algo, uint8_t *digest)
 {
     uint32_t done = 0;
+    uint32_t chunk = MIN(size, ITB_STAGE_BLOCK_SIZE);
+    uint32_t block = 0;
 
     if (hash_algo != NULL) {
-        itb_hash_init(hash_algo);
+        fit_hash_init(hash_algo);
     }
+
+    /* 1. 先把第一块读到暂存区 */
+    itb_flash_read_async(flash_off, itb_stage_block(0), (chunk + 3U) & ~3U);
+
     while (done < size) {
-        uint32_t chunk = size - done;
-        uint8_t *p = (uint8_t *)dst + done;
+        uint8_t *stage = itb_stage_block(block);
+        uint32_t next_done = done + chunk;
+        uint32_t next_chunk = MIN(size - next_done, ITB_STAGE_BLOCK_SIZE);
 
-        if (chunk > ITB_READ_CHUNK) {
-            chunk = ITB_READ_CHUNK;
+        /* 等当前块读完成 */
+        itb_flash_read_wait();
+
+        /* 2/3. 启动下一块读（另一块暂存区），与 hash/DMA 并行 */
+        if (next_chunk != 0U) {
+            itb_flash_read_async(flash_off + next_done,
+                                 itb_stage_block(block ^ 1U),
+                                 (next_chunk + 3U) & ~3U);
         }
-        flash_read(flash_off + done, p, (chunk + 3U) & ~3U);
+
+        /* 当前块 DMA 到目标地址，与 hash 并行 */
+        itb_dma_copy_async(stage, (uint8_t *)dst + done, chunk);
+
+        /* 当前块 hash（同步接口，按块顺序） */
         if (hash_algo != NULL) {
-            itb_hash_update(p, chunk);
+            fit_hash_update(stage, chunk);
         }
-        done += chunk;
+
+        /* 复用当前块前必须等 DMA 完成；下一块 flash 读在此期间继续 */
+        itb_dma_wait();
+
+        done = next_done;
+        chunk = next_chunk;
+        block ^= 1U;
     }
+
     if (hash_algo != NULL) {
-        itb_hash_final(digest);
+        fit_hash_final(digest);
     }
 }
 
@@ -463,7 +612,7 @@ static int itb_load_images(uint32_t *zsb_addr)
                flash_off, (uint32_t)dst);
         itb_read_image(flash_off, (void *)(uintptr_t)dst, size, hash_algo,
                        digest);
-        if (hash_algo != NULL && !itb_check_image_hash(fit, node, digest)) {
+        if (hash_algo != NULL && !fit_check_image_hash(fit, node, digest)) {
             printk("itb: %s: hash check failed\n", name);
             return -FDT_ERR_BADVALUE;
         }
@@ -579,6 +728,9 @@ int main(void)
     REG_FIELD_WR(CPU1_SYS_CFG -> DDR_SYS_CFG_REG1, DDR_SYS_DDR_CFG_CLK_CLK_CG0_2, 0x1);
     REG_FIELD_WR(CPU1_SYS_CFG -> DDR_SYS_CFG_REG2, DDR_SYS_AXI_CLK_CLK_CG0_0, 0x1);
     REG_FIELD_WR(CPU1_SYS_CFG -> DDR_SYS_CFG_REG2, DDR_SYS_AXI_DMC_CLK_CLK_CG0_1, 0x1);
+
+    // 开 DMA0 时钟（ITB 搬运）
+    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG1, CPU0_SYS_DMA0_AHB_CLK_CLK_CG0_1, 0x1);
     //2. 初始化和训练
     printk("step2 ddr init\n");
 #if DDR_KNL
