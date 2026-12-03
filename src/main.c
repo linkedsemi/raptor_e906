@@ -15,6 +15,7 @@
 #include <libfdt.h>
 #include <string.h>
 #include "fit_verify.h"
+#include "core_rv32.h"
 /*
  * C908 启动镜像包（FIT/ITB），放在 flash 128 KiB 处，由外部工具烧录，
  * e906 只负责解析并把各 image 搬到 load 地址。
@@ -28,7 +29,7 @@
  * ITB 必须用 mkimage -E（数据放在 FIT 结构之外，不加 -B）生成：元数据约 2KB，
  * 直接读进 SRAM 解析；不带 -E 的内联数据 ITB 元数据会超过 SRAM 缓冲区，直接报错。
  */
-#define ITB_FLASH_OFFSET    0x20000U     /* 128 KiB，e906 固件之前 */
+#define ITB_FLASH_OFFSET    (0x20000U - 0x2000U)     /* 128 KiB，e906 固件之前 */
 #define ITB_META_BUF_SIZE   0xC00U       /* 3KB：签名后的 FIT 元数据约 0x7C0 */
 #define ITB_MAX_SIZE        0x01000000U  /* 16 MiB 合理性上限 */
 /* 双缓冲暂存区：0x00610000 起的 64KB，两块各 32KB
@@ -232,7 +233,17 @@ bool boot_ecc_verify(enum BOOT_ECC_CURVE_TYPE curve, uint8_t *pubkey_x, uint8_t 
  * data-offset/data-position + data-size 描述，按偏移直接从 flash 搬到目的地址。
  */
 
-static uint8_t itb_meta[ITB_META_BUF_SIZE] __aligned(4);
+/* flash 读走 SSI 的 AXI 内部 DMA，不经过 CPU cache；而 e906 的 D-cache 在
+ * boot_ram 跳转前就已打开（MHCR.DE=1，32 字节 line）。DMA 前后各作废一次
+ * cache line：DMA 前防止 CPU 脏行回写覆盖 DMA 结果，DMA 后保证 CPU 读到
+ * DMA 新写入的数据（否则可能读到旧值，表现为 bad magic 0x0）。
+ *
+ * 必须 32 字节对齐：csi_dcache_invalid_range() 以 line 为单位作废，4 字节
+ * 对齐时首尾行会与相邻变量共享（实测 itb_meta 与 slice_timeouts 同处一条
+ * line，作废掉内核超时队列后定时器中断报 store access fault）。本缓冲大小
+ * 0xC00 是 32 的整数倍，对齐后作废范围正好落在自己范围内。
+ * 放进 .noinit 则启动不用清零，CPU 不会先产生脏行。 */
+static uint8_t itb_meta[ITB_META_BUF_SIZE] __aligned(32) __noinit;
 
 /* 读 flash：走 secure boot 镜像的媒体读回调（g_boot_media_env 见 secureboot_syms.ld）；
    回调内部会加上 env->base_offset（A/B 分区基准） */
@@ -247,10 +258,13 @@ static const void *itb_get_blob(void)
     uint32_t totalsize;
     uint32_t read_size;
 
+    csi_dcache_invalid_range((unsigned long *)itb_meta, sizeof(struct fdt_header));
     flash_read(ITB_FLASH_OFFSET, itb_meta, sizeof(struct fdt_header));
+    csi_dcache_invalid_range((unsigned long *)itb_meta, sizeof(struct fdt_header));
     if (fdt_magic(itb_meta) != FDT_MAGIC) {
         printk("itb: bad magic 0x%x at flash 0x%x\n",
-               (uint32_t)fdt_magic(itb_meta), ITB_FLASH_OFFSET);
+               (uint32_t)fdt_magic(itb_meta),
+               (uint32_t)(ITB_FLASH_OFFSET + g_boot_media_env.base_offset));
         return NULL;
     }
 
@@ -269,7 +283,9 @@ static const void *itb_get_blob(void)
         return NULL;
     }
 
+    csi_dcache_invalid_range((unsigned long *)itb_meta, read_size);
     flash_read(ITB_FLASH_OFFSET, itb_meta, read_size);
+    csi_dcache_invalid_range((unsigned long *)itb_meta, read_size);
     return itb_meta;
 }
 
@@ -344,7 +360,7 @@ static void itb_flash_read_wait(void)
  * 目的地址按 4 字节向上取整，和 quad read 的约定一致。
  */
 #define ITB_DMA_CH            0U
-#define ITB_DMA_MAX_ITEMS     4095U
+#define ITB_DMA_MAX_ITEMS     2047U
 #define ITB_DMA_BLOCK_BYTES   (ITB_DMA_MAX_ITEMS * 4U)
 #define ITB_DMA_MAX_BLOCKS    ((ITB_STAGE_BLOCK_SIZE + ITB_DMA_BLOCK_BYTES - 1U) / \
                                ITB_DMA_BLOCK_BYTES)
@@ -416,7 +432,12 @@ static void itb_dma_copy_async(const void *src, void *dst, uint32_t size)
         off += n;
     }
 
-    /* 让 LLI 写入对 DMA 可见后再启动通道 */
+    // /* 描述符在可 cache 的 SRAM（.bss）里：CPU 刚写入的是脏 cache 行，必须先
+    //  * 写回物理内存，否则 DMA 取 LLI 时读到全 0（现象：通道使能后 SAR/DAR/
+    //  * LLP/CTL 全为 0、CHEN 一直为 1、RAWTFR 不置位）。__sync_synchronize()
+    //  * 只是内存序屏障，不刷 cache。 */
+    csi_dcache_clean_range((unsigned long *)itb_dma_chain,
+                           sizeof(itb_dma_chain));
     __sync_synchronize();
     itb_dma_start(src, dst, bytes / 4U,
                   (size > bytes) ? (uint32_t)(uintptr_t)&itb_dma_chain[0] : 0U);
@@ -451,7 +472,7 @@ static uint8_t *itb_stage_block(uint32_t index)
  * 目的地址需预留 round_up(size, 4) 字节（quad read 按 4 字节为单位）。
  */
 static void itb_read_image(uint32_t flash_off, void *dst, uint32_t size,
-                           const char *hash_algo, uint8_t *digest)
+                          const char *hash_algo, uint8_t *digest)
 {
     uint32_t done = 0;
     uint32_t chunk = MIN(size, ITB_STAGE_BLOCK_SIZE);
@@ -481,7 +502,7 @@ static void itb_read_image(uint32_t flash_off, void *dst, uint32_t size,
         /* 当前块 DMA 到目标地址，与 hash 并行 */
         itb_dma_copy_async(stage, (uint8_t *)dst + done, chunk);
 
-        sys_cache_data_invd_range(stage,ITB_STAGE_BLOCK_SIZE);
+        csi_dcache_invalid_range((unsigned long *)stage, ITB_STAGE_BLOCK_SIZE);
 
         /* 当前块 hash（同步接口，按块顺序） */
         if (hash_algo != NULL) {
@@ -604,9 +625,10 @@ static int itb_load_images(uint32_t *zsb_addr)
 
         printk("itb: %s: %u B, hash %s, flash 0x%x -> 0x%x\n",
                name, size, hash_algo != NULL ? hash_algo : "skipped",
-               flash_off, (uint32_t)dst);
+               (uint32_t)(flash_off + g_boot_media_env.base_offset),
+               (uint32_t)dst);
         itb_read_image(flash_off, (void *)(uintptr_t)dst, size, hash_algo,
-                       digest);
+                           digest);
         if (hash_algo != NULL && !fit_check_image_hash(fit, node, digest)) {
             printk("itb: %s: hash check failed\n", name);
             return -FDT_ERR_BADVALUE;
@@ -639,7 +661,8 @@ void boot_c908(void)
     //    opensbi/u-boot.dtb/zsb/u-boot-nodtb 搬到各自 load 地址；
     //    搬运过程中计算 SM3/SHA-384 并与各 image 的 hash-N 比对。
     //    Linux Image/busybox 由 U-Boot 自己从 flash 加载。
-    printk("step3 itb parse+verify @0x%x\n", ITB_FLASH_OFFSET);
+    printk("step3 itb parse+verify @0x%x\n",
+           (uint32_t)(ITB_FLASH_OFFSET + g_boot_media_env.base_offset));
     loaded = itb_load_images(&zsb_addr);
     if (loaded < 0) {
         printk("itb load/verify failed (%d), c908 not released\n", loaded);

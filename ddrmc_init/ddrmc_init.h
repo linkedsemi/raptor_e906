@@ -254,11 +254,11 @@
        #define DQ_BIT_IN_PATTERN_DS7		0x76543210
        #define DQ_BIT_OUT_IN_PATTERN_DS7	0x00080008
 #elif D_DRAM_DDR5
-       #define CA_BIT_PATTERN_AC0_1			0x76543210
-       #define CA_BIT_PATTERN_AC0_2			0xfedcba98
-       #define CA_BIT_PATTERN_AC0_3			0x765432d0
-       #define CA_BIT_PATTERN_AC0_4			0x6edcba98
-       #define CA_BIT_PATTERN_AC0_5			0xffff0000
+       #define CA_BIT_PATTERN_AC0_1			0x93047126
+       #define CA_BIT_PATTERN_AC0_2			0xfeadc58b
+       #define CA_BIT_PATTERN_AC0_3			0x765c3210
+       #define CA_BIT_PATTERN_AC0_4			0xfedcba98
+       #define CA_BIT_PATTERN_AC0_5			0xfeef0000
 
        #define CA_BIT_PATTERN_AC1_1			0x76543210
        #define CA_BIT_PATTERN_AC1_2			0xfedcba98
@@ -266,12 +266,12 @@
        #define CA_BIT_PATTERN_AC1_4			0xfedcba98
        #define CA_BIT_PATTERN_AC1_5			0xffff0000
 
-       #define DQ_BIT_OUT_PATTERN_DS0		0x76543210
-       #define DQ_BIT_IN_PATTERN_DS0		0x76543210
-       #define DQ_BIT_OUT_IN_PATTERN_DS0	0x00080008
-       #define DQ_BIT_OUT_PATTERN_DS1		0x76543210
-       #define DQ_BIT_IN_PATTERN_DS1		0x76543210
-       #define DQ_BIT_OUT_IN_PATTERN_DS1	0x00080008
+       #define DQ_BIT_OUT_PATTERN_DS0		0x67583210
+       #define DQ_BIT_IN_PATTERN_DS0		0x67583210
+       #define DQ_BIT_OUT_IN_PATTERN_DS0	0x00040004
+       #define DQ_BIT_OUT_PATTERN_DS1		0x76548130
+       #define DQ_BIT_IN_PATTERN_DS1		0x76541820
+       #define DQ_BIT_OUT_IN_PATTERN_DS1	0x00003002
        #define DQ_BIT_OUT_PATTERN_DS2		0x76543210
        #define DQ_BIT_IN_PATTERN_DS2		0x76543210
        #define DQ_BIT_OUT_IN_PATTERN_DS2	0x00080008

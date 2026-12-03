@@ -12,6 +12,7 @@ target_sources(app PRIVATE
   ddrmc_init/ddrmc_init_train.c
   ddrmc_init/ddrmc_common.c
   ddrmc_init/ddrmc_ddr4_tmg_cfg.c
+  src/sha384.c
 )
 
 # libfdt：从 U-Boot scripts/dtc/libfdt 裁剪出的只读解析部分（FIT/ITB 解析用）。
@@ -34,6 +35,24 @@ target_include_directories(app PRIVATE
   ddrmc_init
   libfdt
   uboot_fit
+)
+
+# main.c 调用 CSI 的 csi_dcache_invalid_range()（模块 hal/linkedsemi 提供的
+# 既有接口），其内部是 T-Head CMO 指令，需要 -march 带 xtheadcmo 才会展开。
+# 只对 main.c 打开，Zephyr 和其它应用源文件仍按 rv32imafdc 编译。
+
+# 当前注释掉：main.c 按 rv32imafdc 编译，csi_dcache_invalid_range() 内部
+# 的 dcache.ipa 展开为空，调用退化为两次 fence，cache 作废不生效；
+# 此时依靠 itb_meta 的 __noinit + 32 字节对齐方案。
+# 确认 e906 硬件支持 xtheadcmo 后取消注释即可启用。
+set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/src/main.c PROPERTIES
+ COMPILE_OPTIONS "-march=rv32imafdc_xtheadcmo"
+)
+
+# fit_verify.c 里的 csi_dcache_clean_range() 同样依赖 xtheadcmo（否则展开为空）。
+# SHA 引擎通过 DMA 读物理 SRAM，START 前必须把 CPU 写进 buffer 的脏行写回。
+set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/src/sha384.c PROPERTIES
+ COMPILE_OPTIONS "-march=rv32imafdc_xtheadcmo"
 )
 
 # boot_ram 常驻区（0x500000）提供的 flash 读函数：绝对地址在 ld 片段里指定
