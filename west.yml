@@ -2,7 +2,7 @@ manifest:
   projects:
     - name: zephyr
       url: http://10.10.20.8:8000/sw/zephyr.git
-      revision: af04b448915214cf91a1a14dd774aa002ad402f6
+      revision: 5f85226e40004c1b24327cc7e5a83e9fc0b87f06
       import:
         name-allowlist:
           - picolibc
@@ -10,7 +10,7 @@ manifest:
 
     - name: LS_SDK
       url: http://10.10.20.8:8000/sw/ls_sdk.git
-      revision: 559c5511551347480a4c9688dca1d6b5732cea8f
+      revision: 49f3329103f6a0165c350b91e555ed789e893967
       path: modules/hal/linkedsemi
       groups:
         - hal
