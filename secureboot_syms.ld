@@ -6,10 +6,6 @@ HAL_OTBN_SM3_Init      = 0x0040403a;
 HAL_OTBN_SM3_Update    = 0x0040408e;
 HAL_OTBN_SM3_Final     = 0x00404132;
 
-HAL_OTBN_SHA384_Init   = 0x0040494e;
-HAL_OTBN_SHA384_Update = 0x004049dc;
-HAL_OTBN_SHA384_Final  = 0x00404a6c;
-
 /* ECDSA P-384 / SM2 验签入口 */
 boot_ecc_verify         = 0x0040b0aa;
 

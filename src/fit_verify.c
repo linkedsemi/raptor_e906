@@ -21,9 +21,10 @@
 #include <stdbool.h>
 #include <string.h>
 #include <libfdt.h>
-
+#include <zephyr/kernel.h>
 #include "fdt_region.h"
 #include "fit_verify.h"
+#include "sha384.h"
 
 #define FIT_IMAGES_PATH		"/images"
 #define FIT_CONFS_PATH		"/configurations"
@@ -108,12 +109,21 @@ static bool fit_algo_match(const void *prop, int len, const char *algo)
  * 常驻 secure boot 镜像（0x0040xxxx 区）里的 OTBN 哈希实现。
  * 绝对地址见 secureboot_syms.ld（取自 raptor_secureboot.map）。
  */
-int HAL_OTBN_SM3_Init(void);
-int HAL_OTBN_SM3_Update(uint8_t *msg, uint32_t length);
-int HAL_OTBN_SM3_Final(uint8_t *result);
-int HAL_OTBN_SHA384_Init(void);
-int HAL_OTBN_SHA384_Update(uint8_t *msg, uint32_t length);
-int HAL_OTBN_SHA384_Final(uint8_t *result);
+void HAL_OTBN_SM3_Init(void);
+void HAL_OTBN_SM3_Update(uint8_t *msg, uint32_t length);
+void HAL_OTBN_SM3_Final(uint8_t *result);
+
+static bool fit_ready = false;
+
+static void fit_init(void)
+{
+	if (fit_ready) {
+		return;
+	}
+
+	HAL_SHA512_Init();
+	fit_ready = true;
+}
 
 /* secure boot 镜像里的验签入口；curve: 4 = P-384, 6 = SM2 */
 #define BOOT_ECC_CURVE_P384	4
@@ -174,12 +184,14 @@ void fit_hash_init(const char *algo)
 		return;
 	}
 
+	fit_init();
+
 	if (fit_hash_algo_is(algo, FIT_HASH_ALGO_SM3)) {
 		fit_hash_active = FIT_HASH_SM3;
-		fit_hash_failed = HAL_OTBN_SM3_Init() != 0;
+		HAL_OTBN_SM3_Init();
 	} else if (fit_hash_algo_is(algo, FIT_HASH_ALGO_SHA384)) {
 		fit_hash_active = FIT_HASH_SHA384;
-		fit_hash_failed = HAL_OTBN_SHA384_Init() != 0;
+		HAL_SHA384_Init();
 	} else {
 		fit_hash_active = FIT_HASH_NONE;
 		fit_hash_failed = true;
@@ -194,11 +206,10 @@ void fit_hash_update(const void *data, uint32_t len)
 
 	switch (fit_hash_active) {
 	case FIT_HASH_SM3:
-		fit_hash_failed = HAL_OTBN_SM3_Update((uint8_t *)data, len) != 0;
+		HAL_OTBN_SM3_Update((uint8_t *)data, len);
 		break;
 	case FIT_HASH_SHA384:
-		fit_hash_failed =
-			HAL_OTBN_SHA384_Update((uint8_t *)data, len) != 0;
+		HAL_SHA384_Update((uint8_t *)data, len);
 		break;
 	default:
 		fit_hash_failed = true;
@@ -211,10 +222,10 @@ void fit_hash_final(uint8_t *digest)
 	if (!fit_hash_failed) {
 		switch (fit_hash_active) {
 		case FIT_HASH_SM3:
-			fit_hash_failed = HAL_OTBN_SM3_Final(digest) != 0;
+			HAL_OTBN_SM3_Final(digest);
 			break;
 		case FIT_HASH_SHA384:
-			fit_hash_failed = HAL_OTBN_SHA384_Final(digest) != 0;
+			HAL_SHA384_Final(digest);
 			break;
 		default:
 			fit_hash_failed = true;
@@ -244,19 +255,20 @@ static bool fit_sm2_hash_init(const uint8_t *pubkey)
 	uint16_t entl = 0x8000;   /* 小端存成 00 80，即大端 0x0080 */
 	uint8_t za[32];
 
-	if (HAL_OTBN_SM3_Init() != 0 ||
-	    HAL_OTBN_SM3_Update((uint8_t *)&entl, sizeof(entl)) != 0 ||
-	    HAL_OTBN_SM3_Update((uint8_t *)sm2_with_sm3_predata,
-				sizeof(sm2_with_sm3_predata)) != 0 ||
-	    HAL_OTBN_SM3_Update((uint8_t *)pubkey, 32) != 0 ||
-	    HAL_OTBN_SM3_Update((uint8_t *)pubkey + 32, 32) != 0 ||
-	    HAL_OTBN_SM3_Final(za) != 0) {
-		return false;
-	}
+	fit_init();
+
+	HAL_OTBN_SM3_Init();
+	HAL_OTBN_SM3_Update((uint8_t *)&entl, sizeof(entl));
+	HAL_OTBN_SM3_Update((uint8_t *)sm2_with_sm3_predata,
+			    sizeof(sm2_with_sm3_predata));
+	HAL_OTBN_SM3_Update((uint8_t *)pubkey, 32);
+	HAL_OTBN_SM3_Update((uint8_t *)pubkey + 32, 32);
+	HAL_OTBN_SM3_Final(za);
 
 	/* e = SM3(ZA || M) */
-	return HAL_OTBN_SM3_Init() == 0 &&
-	       HAL_OTBN_SM3_Update(za, sizeof(za)) == 0;
+	HAL_OTBN_SM3_Init();
+	HAL_OTBN_SM3_Update(za, sizeof(za));
+	return true;
 }
 
 /* pubkey x||y（64B 或 96B），digest 32B/48B，sig r||s（64B 或 96B） */
@@ -604,15 +616,11 @@ static int fit_verify_signature(const void *fit, int sig_node, int conf_node)
 			return -FDT_ERR_BADVALUE;
 		}
 		for (i = 0; i < count; i++) {
-			if (HAL_OTBN_SM3_Update(
-				    (uint8_t *)fit + fit_regions[i].offset,
-				    (uint32_t)fit_regions[i].size) != 0) {
-				return -FDT_ERR_BADVALUE;
-			}
+			HAL_OTBN_SM3_Update(
+				(uint8_t *)fit + fit_regions[i].offset,
+				(uint32_t)fit_regions[i].size);
 		}
-		if (HAL_OTBN_SM3_Final(digest) != 0) {
-			return -FDT_ERR_BADVALUE;
-		}
+		HAL_OTBN_SM3_Final(digest);
 	} else {
 		/* sha384,ecdsa384: 先做普通 SHA-384 */
 		fit_hash_init((const char *)algo);
