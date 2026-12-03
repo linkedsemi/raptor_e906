@@ -1,4 +1,4 @@
-/* Compile and link check only. Host and business memory values are fixtures. */
+
 &mbox_memory {
     status = "okay";
 };
@@ -8,7 +8,6 @@
 
     mbox_kcs: mbox-consumer-kcs {
         compatible = "vnd,mbox-consumer";
-        /* ch0, TX 4B x 3, RX 4B x 3 —— 出自 MailBox 通信方案.md */
         mboxes = <&mbox 0 4 3 4 3>;
         mbox-names = "mbox";
     };
@@ -30,7 +29,7 @@
     };
     mbox_mmbi: mbox-consumer-mmbi {
         compatible = "vnd,mbox-consumer";
-        mboxes = <&mbox 4 8 16 8 16>;
+        mboxes = <&mbox 4 12 16 12 16>;
         mbox-names = "mbox";
     };
 };
