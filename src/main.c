@@ -238,7 +238,7 @@ bool boot_ecc_verify(enum BOOT_ECC_CURVE_TYPE curve, uint8_t *pubkey_x, uint8_t 
  * cache line：DMA 前防止 CPU 脏行回写覆盖 DMA 结果，DMA 后保证 CPU 读到
  * DMA 新写入的数据（否则可能读到旧值，表现为 bad magic 0x0）。
  *
- * 必须 32 字节对齐：csi_dcache_invalid_range() 以 line 为单位作废，4 字节
+ * 必须 32 字节对齐：sys_cache_data_invd_range() 以 line 为单位作废，4 字节
  * 对齐时首尾行会与相邻变量共享（实测 itb_meta 与 slice_timeouts 同处一条
  * line，作废掉内核超时队列后定时器中断报 store access fault）。本缓冲大小
  * 0xC00 是 32 的整数倍，对齐后作废范围正好落在自己范围内。
@@ -258,9 +258,9 @@ static const void *itb_get_blob(void)
     uint32_t totalsize;
     uint32_t read_size;
 
-    csi_dcache_invalid_range((unsigned long *)itb_meta, sizeof(struct fdt_header));
+    sys_cache_data_invd_range((unsigned long *)itb_meta, sizeof(struct fdt_header));
     flash_read(ITB_FLASH_OFFSET, itb_meta, sizeof(struct fdt_header));
-    csi_dcache_invalid_range((unsigned long *)itb_meta, sizeof(struct fdt_header));
+    sys_cache_data_invd_range((unsigned long *)itb_meta, sizeof(struct fdt_header));
     if (fdt_magic(itb_meta) != FDT_MAGIC) {
         printk("itb: bad magic 0x%x at flash 0x%x\n",
                (uint32_t)fdt_magic(itb_meta),
@@ -283,9 +283,9 @@ static const void *itb_get_blob(void)
         return NULL;
     }
 
-    csi_dcache_invalid_range((unsigned long *)itb_meta, read_size);
+    sys_cache_data_invd_range((unsigned long *)itb_meta, read_size);
     flash_read(ITB_FLASH_OFFSET, itb_meta, read_size);
-    csi_dcache_invalid_range((unsigned long *)itb_meta, read_size);
+    sys_cache_data_invd_range((unsigned long *)itb_meta, read_size);
     return itb_meta;
 }
 
@@ -502,7 +502,7 @@ static void itb_read_image(uint32_t flash_off, void *dst, uint32_t size,
         /* 当前块 DMA 到目标地址，与 hash 并行 */
         itb_dma_copy_async(stage, (uint8_t *)dst + done, chunk);
 
-        csi_dcache_invalid_range((unsigned long *)stage, ITB_STAGE_BLOCK_SIZE);
+        sys_cache_data_invd_range(stage, ITB_STAGE_BLOCK_SIZE);
 
         /* 当前块 hash（同步接口，按块顺序） */
         if (hash_algo != NULL) {
