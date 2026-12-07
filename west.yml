@@ -1,15 +1,21 @@
 manifest:
+  remotes:
+    - name: linkedsemi-internal
+      url-base: git@10.10.20.8:sw
+
   projects:
     - name: zephyr
-      url: http://10.10.20.8:8000/sw/zephyr.git
+      remote: linkedsemi-internal
       revision: 5f85226e40004c1b24327cc7e5a83e9fc0b87f06
-      import:
-        name-allowlist:
-          - picolibc
       west-commands: scripts/west-commands.yml
 
+    - name: picolibc
+      remote: linkedsemi-internal
+      revision: 01254932e8e81085817ed61fd858648584ffe37c
+      path: modules/lib/picolibc
+
     - name: LS_SDK
-      url: http://10.10.20.8:8000/sw/ls_sdk.git
+      remote: linkedsemi-internal
       revision: bab1832bd2037a95fedc9b245627bf604c199824
       path: modules/hal/linkedsemi
       groups:
