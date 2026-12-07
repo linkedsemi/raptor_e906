@@ -16,6 +16,7 @@
 #include <string.h>
 #include "fit_verify.h"
 #include "core_rv32.h"
+#include "reg_ddr_sys.h"
 /*
  * C908 启动镜像包（FIT/ITB），放在 flash 128 KiB 处，由外部工具烧录，
  * e906 只负责解析并把各 image 搬到 load 地址。
@@ -739,6 +740,18 @@ int main(void)
     /* 1. PLL 1G时钟 SRAM 400M*/
     printk("step1 pll clk cfg\n");
     // pll_clk_cfg();  //fpga 不生效
+
+    // ddr选择600M时钟
+    DDR_SYS_CFG->CLK_DDRMC_CLK_DEGLITCH_SW4_REG      = 0x2;
+    DDR_SYS_CFG->CLK_DDRMC_D2_CLK_DEGLITCH_SW4_REG   = 0x2;
+    DDR_SYS_CFG->CLK_DDRMC_REF_CLK_DEGLITCH_SW2_REG  = 0x2;
+    // DDRPHY
+    DDR_SYS_CFG->CLK_DDRPHY_1X_IN_CLK_DEGLITCH_SW4_REG = 0x2;
+
+    DDR_SYS_CFG->CLK_DDRMC_CLK_CG0_REG        = 0x1;
+    DDR_SYS_CFG->CLK_DDRMC_D2_CLK_CG0_REG     = 0x1;
+    DDR_SYS_CFG->CLK_DDRMC_REF_CLK_CG0_REG    = 0x1;
+    DDR_SYS_CFG->CLK_DDRPHY_1X_IN_CLK_CG0_REG = 0x1;
 
     // 开 DDR 时钟
     REG_FIELD_WR(CPU1_SYS_CFG -> DDR_SYS_CFG_REG1, DDR_SYS_APB_CLK_CLK_CG0_0, 0x1);
