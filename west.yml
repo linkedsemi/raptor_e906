@@ -6,7 +6,7 @@ manifest:
   projects:
     - name: zephyr
       remote: linkedsemi-internal
-      revision: 5f85226e40004c1b24327cc7e5a83e9fc0b87f06
+      revision: dc919b42a0078283d05769d6d3b3c81ac9a0c7cd
       west-commands: scripts/west-commands.yml
 
     - name: picolibc
@@ -16,7 +16,7 @@ manifest:
 
     - name: LS_SDK
       remote: linkedsemi-internal
-      revision: bab1832bd2037a95fedc9b245627bf604c199824
+      revision: 855cbaa1dba7e18138c468ee59554e37325558be
       path: modules/hal/linkedsemi
       groups:
         - hal
