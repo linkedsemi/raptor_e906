@@ -3,8 +3,11 @@
 /*
  * LS2010 C908 启动 ITB 配置示例（对应 src/main.c 的 itb_load_images()）
  *
- * 生成（/incbin/ 按本机 SDK 路径 /home/wsl/c908 书写，换机器时改成实际路径）：
- *   mkimage -f <此文件路径> -E boot.itb
+ * 四个 /incbin/ 只写裸文件名，其搜索目录由 dtc 在构建时通过 mkimage -D "-i ..." 给出：
+ *   build/opensbi/platform/generic/firmware、build/u-boot、build/zero_stage_boot
+ * 因此本文件不含任何与本机绑定的路径，换机器只需改 -i。
+ * 必须带 -i：漏掉时 dtc 找不到文件，mkimage 只报
+ *   FATAL ERROR: Couldn't open "fw_dynamic.bin"
  *
  * 产物 boot.itb 由外部烧录器/JTAG 写入 flash 0x20000（ITB_FLASH_OFFSET）。
  *  -E ：数据放在 FIT 结构之外，FIT 元数据约 2KB（签名后），e906 直接读进 SRAM 解析。
@@ -35,8 +38,11 @@
  *     mkdir -p keys
  *     openssl ecparam -name secp384r1 -genkey -noout -out keys/dev.pem
  *
- *   生成并签名：
- *     mkimage -f boot.its -E -k keys -r boot.itb
+ *   生成并签名（-D 必须完整重写 dtc 默认选项，-i 按上文三个目录，一个目录一个 -i）：
+ *     mkimage -D "-I dts -O dtb -p 500 \
+ *       -i build/opensbi/platform/generic/firmware \
+ *       -i build/u-boot -i build/zero_stage_boot" \
+ *       -f boot.its -E -k keys -r boot.itb
  *     # 可选：-K keys/verify.dtb 把公钥写进控制 dtb（验证方使用，文件须已存在）
  *
  *   注意：FIT configuration 签名覆盖根节点、conf-1、sign-images 列出的各 image
@@ -57,7 +63,7 @@
     images {
         opensbi {
             description = "OpenSBI fw_dynamic";
-            data = /incbin/("/home/wsl/c908/opensbi/build/platform/generic/firmware/fw_dynamic.bin");
+            data = /incbin/("fw_dynamic.bin");
             type = "firmware";
             arch = "riscv";
             compression = "none";
@@ -70,7 +76,7 @@
 
         uboot {
             description = "U-Boot (nodtb)";
-            data = /incbin/("/home/wsl/c908/u-boot/u-boot-nodtb.bin");
+            data = /incbin/("u-boot-nodtb.bin");
             type = "firmware";
             arch = "riscv";
             compression = "none";
@@ -83,7 +89,7 @@
 
         zsb {
             description = "zero_stage_boot";
-            data = /incbin/("/home/wsl/c908/zero_stage_boot/zero_stage_boot.bin");
+            data = /incbin/("zero_stage_boot.bin");
             type = "firmware";
             arch = "riscv";
             compression = "none";
@@ -96,7 +102,7 @@
 
         fdt {
             description = "U-Boot device tree";
-            data = /incbin/("/home/wsl/c908/u-boot/u-boot.dtb");
+            data = /incbin/("u-boot.dtb");
             type = "flat_dt";
             arch = "riscv";
             compression = "none";
