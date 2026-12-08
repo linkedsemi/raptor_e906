@@ -49,12 +49,7 @@ extern boot_media_env_t g_boot_media_env;
 /* 来自常驻 boot_ram 的 .bss，地址见 boot_ram_syms.ld */
 extern bool ali_mode;
 extern bool secure_mode;
-
-/* 常驻 boot_ram 导出的异步 SSI 读触发（地址见 boot_ram_syms.ld） */
-extern void ssi_flash_quad_read_internal_async(reg_axi_ssi_t *reg,
-                                               uint8_t slave_select,
-                                               uint32_t offset, void *data,
-                                               uint16_t length_minus_1);
+extern void (*ssi_read_async)(reg_axi_ssi_t *reg, uint8_t slave_select, uint32_t offset, void *data, uint16_t length_minus_1);
 
 extern void sdram_init();
 
@@ -335,7 +330,7 @@ static bool itb_verify_config(const void *fit)
  */
 static void itb_flash_read_async(uint32_t flash_off, void *dst, uint32_t size)
 {
-    ssi_flash_quad_read_internal_async(
+    ssi_read_async(
         (reg_axi_ssi_t *)(uintptr_t)g_boot_media_env.reg,
         g_boot_media_env.cs,
         g_boot_media_env.base_offset + flash_off, dst,
