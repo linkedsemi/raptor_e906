@@ -30,7 +30,7 @@
  * ITB 必须用 mkimage -E（数据放在 FIT 结构之外，不加 -B）生成：元数据约 2KB，
  * 直接读进 SRAM 解析；不带 -E 的内联数据 ITB 元数据会超过 SRAM 缓冲区，直接报错。
  */
-#define ITB_FLASH_OFFSET    (0x20000U - 0x2000U)     /* 128 KiB，e906 固件之前 */
+#define ITB_FLASH_OFFSET    (0x20000U - 0x3000U)     /* 128 KiB，e906 固件之前 */
 #define ITB_META_BUF_SIZE   0xC00U       /* 3KB：签名后的 FIT 元数据约 0x7C0 */
 #define ITB_MAX_SIZE        0x01000000U  /* 16 MiB 合理性上限 */
 /* 双缓冲暂存区：0x00610000 起的 64KB，两块各 32KB
