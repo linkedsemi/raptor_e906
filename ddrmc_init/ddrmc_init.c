@@ -581,10 +581,10 @@ void ddrmc_basic_set()
 
 	//512Mb x16 
 	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG1_ADDR), 20, 3,(dram_info.dram_type == DRAM_DDR4)?0x2:
-                                                      (dram_info.dram_type == DRAM_DDR5)?0x1:                
+                                                      (dram_info.dram_type == DRAM_DDR5)?0x2:                
                                                                                          0x0);//rf_bg_position
 	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG1_ADDR), 12, 3,(dram_info.dram_type == DRAM_DDR4)?0x2:
-                                                      (dram_info.dram_type == DRAM_DDR5)?0x1:
+                                                      (dram_info.dram_type == DRAM_DDR5)?0x2:
                                                                                          0x0);//drf_bg_mode 
 	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG2_ADDR), 12, 3,(dram_info.dram_type == DRAM_DDR4)?0x2:
                                                       (dram_info.dram_type == DRAM_DDR5)?0x2:
