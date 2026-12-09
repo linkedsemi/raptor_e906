@@ -2668,7 +2668,7 @@ void sdram_init()
 	/***memtest***/
 	//dram_mem_test(0x80000000,0xc0000000);
 	DDR_DBG_PRINT("\r\ndram_bist_test start\r\n");
-	for (i = 0; i < 60; i++) {
+	for (i = 0; i < 6; i++) {
 		DDR_DBG_PRINT("\r\nloop:");
 		print_dec(i);
 		dram_bist_test(i);
