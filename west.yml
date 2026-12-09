@@ -16,7 +16,7 @@ manifest:
 
     - name: LS_SDK
       remote: linkedsemi-internal
-      revision: 855cbaa1dba7e18138c468ee59554e37325558be
+      revision: 54f9fc50829c3bf9a0edb9a4d647fce6fd7269a9
       path: modules/hal/linkedsemi
       groups:
         - hal
