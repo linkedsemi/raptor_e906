@@ -1,3 +1,6 @@
+// west build -p auto -b lsraptor_evb -d build_knl_1209 
+// python3 header_merge_non_secure.py -i raptor_e906/build_knl_1209/zephyr/zephyr.bin -o raptor_e906_nosec_knl_1209.bin -a 0x502000 -p 512
+
 #include "ddrmc_reg_addr.h"
 #include "ddrphy_reg_addr.h"
 #include "ddrmc_init.h"
@@ -99,26 +102,26 @@ u32 lfsr_mode_pattern[] =
 
 void ddrphy_dll_cnt_print()
 {
-	//DDR_DBG_PRINT("\r\nac0 dll cnt:");
-	//print_hex(__raw_readl(DDRPHY_AC0_(PARM_DDRPHY_AC_TMG0_F0_ADDR)));
-//	//print_hex(__raw_readl(DDRPHY_AC0_(PARM_DDRPHY_AC_STS0_ADDR)));
-	//print_hex(__raw_readl(DDRPHY_AC0_(PARM_DDRPHY_AC_STS1_ADDR)));
-//	//print_hex(__raw_readl(DDRPHY_AC0_(PARM_DDRPHY_AC_STS2_ADDR)));
-	//print_hex(__raw_readl(DDRPHY_AC0_(PARM_DDRPHY_AC_STS3_ADDR)));
+	DDR_DBG_PRINT("\r\nac0 dll cnt:");
+	print_hex(__raw_readl(DDRPHY_AC0_(PARM_DDRPHY_AC_TMG0_F0_ADDR)));
+	//print_hex(__raw_readl(DDRPHY_AC0_(PARM_DDRPHY_AC_STS0_ADDR)));
+	print_hex(__raw_readl(DDRPHY_AC0_(PARM_DDRPHY_AC_STS1_ADDR)));
+	//print_hex(__raw_readl(DDRPHY_AC0_(PARM_DDRPHY_AC_STS2_ADDR)));
+	print_hex(__raw_readl(DDRPHY_AC0_(PARM_DDRPHY_AC_STS3_ADDR)));
 
-	//DDR_DBG_PRINT("\r\ndq0_ds0 dll cnt:");
-	//print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG0_F0_ADDR)));
-//	//print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS0_STS0_ADDR)));
-	//print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS0_STS1_ADDR)));
-//	//print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS0_STS2_ADDR)));
-	//print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS0_STS3_ADDR)));
+	DDR_DBG_PRINT("\r\ndq0_ds0 dll cnt:");
+	print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG0_F0_ADDR)));
+	//print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS0_STS0_ADDR)));
+	print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS0_STS1_ADDR)));
+	//print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS0_STS2_ADDR)));
+	print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS0_STS3_ADDR)));
 
-	//DDR_DBG_PRINT("\r\ndq0_ds1 dll cnt:");
-	//print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG0_F0_ADDR)));
-//	//print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS1_STS0_ADDR)));
-	//print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS1_STS1_ADDR)));
-//	//print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS1_STS2_ADDR)));
-	//print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS1_STS3_ADDR)));
+	DDR_DBG_PRINT("\r\ndq0_ds1 dll cnt:");
+	print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG0_F0_ADDR)));
+	//print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS1_STS0_ADDR)));
+	print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS1_STS1_ADDR)));
+	//print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS1_STS2_ADDR)));
+	print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS1_STS3_ADDR)));
 
 	//DDR_DBG_PRINT("\r\ndq0_ds2 dll cnt:");
 	//print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS2_TMG0_F0_ADDR)));
@@ -162,10 +165,10 @@ void ddrphy_dll_cnt_print()
 //	//print_hex(__raw_readl(DDRPHY_DQ1_(PARM_DDRPHY_DS3_STS2_ADDR)));
 	//print_hex(__raw_readl(DDRPHY_DQ1_(PARM_DDRPHY_DS3_STS3_ADDR)));
 
-	//DDR_DBG_PRINT("\r\ndll 0: ");
-	//print_hex(__raw_readl(DDRPHY_AC0_(PARM_DDRPHY_GEN_TMG0_F0_ADDR)));
-	//DDR_DBG_PRINT("\r\nio 1: ");
-	//print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG9_F0_ADDR)));
+	DDR_DBG_PRINT("\r\ndll 0: ");
+	print_hex(__raw_readl(DDRPHY_AC0_(PARM_DDRPHY_GEN_TMG0_F0_ADDR)));
+	DDR_DBG_PRINT("\r\nio 1: ");
+	print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG9_F0_ADDR)));
 
 }
 
@@ -578,10 +581,10 @@ void ddrmc_basic_set()
 
 	//512Mb x16 
 	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG1_ADDR), 20, 3,(dram_info.dram_type == DRAM_DDR4)?0x2:
-                                                      (dram_info.dram_type == DRAM_DDR5)?0x2:                
+                                                      (dram_info.dram_type == DRAM_DDR5)?0x1:                
                                                                                          0x0);//rf_bg_position
 	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG1_ADDR), 12, 3,(dram_info.dram_type == DRAM_DDR4)?0x2:
-                                                      (dram_info.dram_type == DRAM_DDR5)?0x2:
+                                                      (dram_info.dram_type == DRAM_DDR5)?0x1:
                                                                                          0x0);//drf_bg_mode 
 	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG2_ADDR), 12, 3,(dram_info.dram_type == DRAM_DDR4)?0x2:
                                                       (dram_info.dram_type == DRAM_DDR5)?0x2:
@@ -690,6 +693,21 @@ void ddrphy_timing_fn()
     //    for(i=0; i<7; i++)  //DS7
 	//	    __raw_writel(DDRPHY_DQ1_(PARM_DDRPHY_DS3_TMG0_F0_ADDR+i*4+fn*0x100), ((u32*)(ddrphy_tmg+fn))[i+40]);
 	//}
+
+
+	//global_vref
+	__raw_writel(DDRPHY_DQ0_(PARM_DDRPHY_DS0_CFG36_ADDR),0x80808080);
+	__raw_writel(DDRPHY_DQ0_(PARM_DDRPHY_DS0_CFG37_ADDR),0x80808080);
+	__raw_writel(DDRPHY_DQ0_(PARM_DDRPHY_DS0_CFG38_ADDR),0x80808080);
+	__raw_writel(DDRPHY_DQ0_(PARM_DDRPHY_DS1_CFG36_ADDR),0x80808080);
+	__raw_writel(DDRPHY_DQ0_(PARM_DDRPHY_DS1_CFG37_ADDR),0x80808080);
+	__raw_writel(DDRPHY_DQ0_(PARM_DDRPHY_DS1_CFG38_ADDR),0x80808080);
+
+
+
+
+
+
 }
 
 void ddrphy_basic_set()
@@ -731,6 +749,7 @@ void ddrphy_pll_io_set(u32 fn)
 	//reg_bit_set(DDRPHY_AC0_(PARM_DDRPHY_GEN_TMG11_F0_ADDR+fn*0x100), 30, 2, 0x3); //rf_dskpll_pd_force_f0 & rf_dskpll_rst_force_f0
 	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG11_F0_ADDR+fn*0x100), 30, 2, 0x3); //rf_dskpll_pd_force_f0 & rf_dskpll_rst_force_f0
     // PLL enable
+	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG11_F0_ADDR+fn*0x100), 28, 2, 0x1); //enable pll en & assert rstb
 	//reg_bit_set(DDRPHY_AC0_(PARM_DDRPHY_GEN_TMG11_F0_ADDR+fn*0x100), 28, 2, 0x0); //enable pll en & assert rstb
 	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG11_F0_ADDR+fn*0x100), 28, 2, 0x0); //enable pll en & assert rstb
 
@@ -777,7 +796,7 @@ int ddrmc_mrr(DRAM_MR_TYPE_E mr_num,DRAM_CS_TYPE_E cs_num,u32* mr_data)
 {
 	u32 mrr_valid[4] =  {0};
 	//set mr num
-    if (dram_info.dram_type == DRAM_LP3 || dram_info.dram_type == DRAM_LP4) {
+    if (dram_info.dram_type == DRAM_LP3 || dram_info.dram_type == DRAM_LP4 || dram_info.dram_type == DRAM_DDR5) {
 	    reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG30_ADDR),  0, 16, mr_num);//drf_mode_reg_a
     } else { //ddr3 & ddr4
 	    reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG31_ADDR), 24,  3, mr_num);//drf_mode_reg_a
@@ -791,26 +810,29 @@ int ddrmc_mrr(DRAM_MR_TYPE_E mr_num,DRAM_CS_TYPE_E cs_num,u32* mr_data)
 	while (((__raw_readl(DDRMC_0_(PARM_DDRMC_CFG32_ADDR))) & 0x1ff) !=0);
 
 	mrr_valid[0] = (__raw_readl(DDRMC_0_(PARM_DDRMC_CFG32_ADDR))>>20)&0x1;
-	mrr_valid[1] = (__raw_readl(DDRMC_0_(PARM_DDRMC_CFG33_ADDR))>>20)&0x1;
-	mrr_valid[2] = (__raw_readl(DDRMC_0_(PARM_DDRMC_CFG34_ADDR))>>20)&0x1;
+	// mrr_valid[1] = (__raw_readl(DDRMC_0_(PARM_DDRMC_CFG33_ADDR))>>20)&0x1;
+	// mrr_valid[2] = (__raw_readl(DDRMC_0_(PARM_DDRMC_CFG34_ADDR))>>20)&0x1;
 	//mrr_valid[3] = (__raw_readl(DDRMC_0_(PARM_DDRMC_CFG35_ADDR))>>20)&0x1;   tbd
-	if (   (mrr_valid[0] == 0) && (mrr_valid[1] == 0)
-		&& (mrr_valid[2] == 0) && (mrr_valid[3] == 0)) {
+	if (   (mrr_valid[0] == 0) ) {
 		return -1;
 	}
 
 	if (mrr_valid[0]) {
 		*mr_data  = ((__raw_readl(DDRMC_0_(PARM_DDRMC_CFG32_ADDR))>>12) & 0xff);
 	}
-	if (mrr_valid[1]) {
-		*mr_data |= ((__raw_readl(DDRMC_0_(PARM_DDRMC_CFG33_ADDR))>>12) & 0xff)<<8;
-	}
-	if (mrr_valid[2]) {
-		*mr_data |= ((__raw_readl(DDRMC_0_(PARM_DDRMC_CFG34_ADDR))>>12) & 0xff)<<16;
-	}
-	if (mrr_valid[3]) {
-		//*mr_data |= ((__raw_readl(DDRMC_0_(PARM_DDRMC_CFG35_ADDR))>>12) & 0xff)<<24;  tbd
-	}
+	// if (mrr_valid[1]) {
+	// 	*mr_data |= ((__raw_readl(DDRMC_0_(PARM_DDRMC_CFG33_ADDR))>>12) & 0xff)<<8;
+	// }
+	// if (mrr_valid[2]) {
+	// 	*mr_data |= ((__raw_readl(DDRMC_0_(PARM_DDRMC_CFG34_ADDR))>>12) & 0xff)<<16;
+	// }
+	// if (mrr_valid[3]) {
+	// 	//*mr_data |= ((__raw_readl(DDRMC_0_(PARM_DDRMC_CFG35_ADDR))>>12) & 0xff)<<24;  tbd
+	// }
+
+	// print_hex(__raw_readl(DDRMC_0_(PARM_DDRMC_CFG32_ADDR)));
+	// print_hex(__raw_readl(DDRMC_0_(PARM_DDRMC_CFG33_ADDR)));
+	// print_hex(__raw_readl(DDRMC_0_(PARM_DDRMC_CFG34_ADDR)));
 	return 0;
 }
 
@@ -862,7 +884,7 @@ void ddrmc_mpc(u32 data,DRAM_CS_TYPE_E cs_num,u32 core_num)
 void ddrmc_auto_refresh_open(u32 fn)
 {
 	//step3:enable auto refresh
-	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG21_ADDR), 16, 12, 0x64);//rf_t_ref 27M 3.9us
+	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG21_ADDR), 16, 12, 0xc2);//rf_t_ref 50M 3.9us
 //	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG21_ADDR), 16, 12, 0x12C);//rf_t_ref 50M 7.8us
     if (dram_info.dram_type == DRAM_DDR5) {
      	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG22_ADDR),20,1,0x1);//drf_cke_output_high
@@ -892,6 +914,9 @@ void ddrphy_master_dll_lock(u32 fn)
 	    while(((__raw_readl(DDRMC_0_(PARM_DDRMC_CFG0_ADDR)) >> 8) & 0x1) != 0x1);
 //	while(((__raw_readl(DDRMC_0_(PARM_DDRMC_CFG0_ADDR)) >> 8) & 0xf) != 0xf);
 	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG0_ADDR), 0, 4, 0x0);
+
+	ddrphy_dll_cnt_print();
+
 }
 
 void dram_zqc_seq(u32 phy_num)
@@ -1080,11 +1105,13 @@ void ddr5_powerup_seq(u32 fn)
 	//step0:reset
 	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG1_ADDR),6,1,0x1);//ddr5 cs blk
 	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG22_ADDR),21,1,0x0);//ddr3_rst
-	wait_us(21);
+	wait_us(220);
 	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG22_ADDR),21,1,0x1);//ddr3_rst
-	wait_us(1); // 
+	wait_us(10000); // 
 	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG22_ADDR),1,1,0x1);//rf_clkdmem_out_en
 	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG1_ADDR),6,1,0x0);//ddr5 cs blk rls
+	reg_bit_set(DDRMC_0_(PARM_DDRMC_TMG14_F0_ADDR+fn*0x80), 25, 1, 0x1);//auto pre bank refresh allcs
+	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG22_ADDR),20,1,0x1);//drf_cke_output_high for refpb cnt reset
 	wait_us(10); // tinit2
 
 
@@ -1092,21 +1119,87 @@ void ddr5_powerup_seq(u32 fn)
 	wait_us(1); // 
 
     ddrmc_mpc(0x80,DRAM_CS_ALL,0x0);
+	wait_us(1);
     ddrmc_mpc(0x2,DRAM_CS_ALL,0x0);
+	wait_us(1);
     ddrmc_mpc(0x5,DRAM_CS_ALL,0x0);
 	wait_us(1); // 
     ddrmc_mpc(0x4,DRAM_CS_ALL,0x0);
+	wait_us(1);
     ddrmc_mpc(0x9,DRAM_CS_ALL,0x0);
+	wait_us(1);
+	ddrmc_mpc(0x24,DRAM_CS_ALL,0x0);
+	wait_us(1);
+	ddrmc_mpc(0x1F,DRAM_CS_ALL,0x0);
+	wait_us(1);
+	ddrmc_mpc(0x34,DRAM_CS_ALL,0x0);
+	wait_us(1);
+	ddrmc_mpc(0x1F,DRAM_CS_ALL,0x0);
+	wait_us(1);
+	ddrmc_mpc(0x44,DRAM_CS_ALL,0x0);
+	wait_us(1);
+	ddrmc_mpc(0x1F,DRAM_CS_ALL,0x0);
+	wait_us(1);
+	ddrmc_mpc(0x52,DRAM_CS_ALL,0x0);
+	wait_us(1);
+	ddrmc_mpc(0x5A,DRAM_CS_ALL,0x0);
+	wait_us(1);
 
-
-	//DDR_DBG_PRINT("\r\nmrw start\r\n");
 	ddrmc_mrw(0x4,DRAM_CS_ALL,0x0);
 	ddrmc_mrw(0x20,DRAM_CS_ALL,0x5);
 	ddrmc_mrw(0x0,DRAM_CS_ALL,0x6);
 	ddrmc_mrw(0x8,DRAM_CS_ALL,0x8);
+	// while(1){
+	// ddrmc_mrr(DRAM_MR_0,DRAM_CS_0,&mrr_data);
+    // DDR_DBG_PRINT(" mr0 value: ");
+	// print_hex(mrr_data);
+	// 	}
 	ddrmc_mrw(0x0,DRAM_CS_ALL,0x28);
 	ddrmc_mrw(0x0,DRAM_CS_ALL,0x32);
+	ddrmc_mrw(0x6,DRAM_CS_ALL,26);
 	wait_us(1);
+
+		// while(1){
+	// ddrmc_mrr(DRAM_MR_0,DRAM_CS_0,&mrr_data);
+    // DDR_DBG_PRINT(" mr0 value: ");
+	// print_hex(mrr_data);
+		// }
+
+	u32 i,j;
+	for(i=0;i<0;i++){
+	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG6_F0_ADDR), 0, 12,0x1<<i);
+	DDR_DBG_PRINT("\r\ngate_value: ");
+	print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG6_F0_ADDR)));
+
+		for(j=0;j<0x60;j+=4){
+	
+	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG10_F0_ADDR), 0, 8,j);	
+	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG10_F0_ADDR), 8, 8,j);
+	DDR_DBG_PRINT("\r\nrx_vref: ");
+	print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG10_F0_ADDR)));
+
+
+		//issue mr0 data
+		// while(1){
+	ddrmc_mrr(DRAM_MR_0,DRAM_CS_0,&mrr_data);
+    DDR_DBG_PRINT(" mr0 value: ");
+	print_hex(mrr_data);
+		// }
+
+	
+	ddrmc_mrr(DRAM_MR_26,DRAM_CS_0,&mrr_data);
+    DDR_DBG_PRINT(" mr26 value: ");
+	print_hex(mrr_data);
+
+    ddrmc_mrr(DRAM_MR_8,DRAM_CS_0,&mrr_data);
+    DDR_DBG_PRINT(" mr8 value: ");
+	print_hex(mrr_data);
+
+	ddrmc_mrr(DRAM_MR_15,DRAM_CS_0,&mrr_data);
+    DDR_DBG_PRINT(" mr15 value: ");
+	print_hex(mrr_data);
+	}
+	}
 }
 
 
@@ -1664,9 +1757,9 @@ void dram_init(u32 ddr_clk,u32 fn)
 	//loopback_test();  //for ate test
 
 	//step7:dram power sequence
-	//DDR_DBG_PRINT("\r\nstep7\r\n");
+	DDR_DBG_PRINT("\r\nstep7\r\n");
 	dram_powerup_seq(fn);
-	//DDR_DBG_PRINT("\r\ndram_powerup_seq pass\r\n");
+	DDR_DBG_PRINT("\r\ndram_powerup_seq pass\r\n");
 }
 
 void ddrmc_lock()
@@ -1936,14 +2029,14 @@ void ddrphy_zqc_seq()
 	}
 	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_GEN_CFG1_ADDR), 10, 6, zq_ncal);//set zq_ncal
 
-	//DDR_DBG_PRINT("\r\nzq_cal_puio_sel:");
+	DDR_DBG_PRINT("\r\nzq_cal_puio_sel:");
 	print_dec(zq_pcal);
 	DDR_DBG_PRINT("\r\nzq_cal_pdio_sel:");
 	print_dec(zq_ncal);
 #if TEST_DEBUG_LOG_LEVEL>1
-	//DDR_DBG_PRINT("\r\nzq_cal_puio_sel:");
+	DDR_DBG_PRINT("\r\nzq_cal_puio_sel:");
 	print_dec(zq_pcal);
-	//DDR_DBG_PRINT("\r\nzq_cal_pdio_sel:");
+	DDR_DBG_PRINT("\r\nzq_cal_pdio_sel:");
 	print_dec(zq_ncal);
 #endif
 
@@ -2330,38 +2423,38 @@ void print_bist_fail(void)
 	u32 real_data = 0;
 
 	//bist fail cnt
-	//DDR_DBG_PRINT(" fail cnt: ");
+	DDR_DBG_PRINT(" fail cnt: ");
 	print_dec(__raw_readl(DDRMC_BIST_(PARM_DDRMC_BIST_FAIL_CNT_ADDR)));
-	//DDR_DBG_PRINT(" fail addr: ");
-	//print_hex(__raw_readl(DDRMC_BIST_(PARM_DDRMC_BIST_FAIL_CNT_ADDR)));
+	DDR_DBG_PRINT(" fail addr: ");
+	print_hex(__raw_readl(DDRMC_BIST_(PARM_DDRMC_BIST_FAIL_ADDR_ADDR)));
 	for (i = 0; i < 4; i++) {
 		expt_data = __raw_readl(DDRMC_BIST_(PARM_DDRMC_BIST_EXPT_DATA0_ADDR + i * 4));
 		real_data = __raw_readl(DDRMC_BIST_(PARM_DDRMC_BIST_FAIL_DATA0_ADDR + i * 4));
-//		if (real_data != expt_data) {
-		if (1) {
-			//DDR_DBG_PRINT("\r\nexpt: ");
-			//print_hex(expt_data);
-			//DDR_DBG_PRINT("real: ");
-			//print_hex(real_data);
+		if (real_data != expt_data) {
+		// if (1) {
+			DDR_DBG_PRINT("\r\nexpt: ");
+			print_hex(expt_data);
+			DDR_DBG_PRINT("real: ");
+			print_hex(real_data);
 		}
 	}
 	for (i = 0; i < 4; i++) {
 		expt_data = __raw_readl(DDRMC_BIST_(PARM_DDRMC_BIST_EXPT_DATA4_ADDR + i * 4));
 		real_data = __raw_readl(DDRMC_BIST_(PARM_DDRMC_BIST_FAIL_DATA4_ADDR + i * 4));
-//		if (real_data != expt_data) {
+		// if (real_data != expt_data) {
 		if (1) {
-			//DDR_DBG_PRINT("\r\nexpt: ");
-			//print_hex(expt_data);
-			//DDR_DBG_PRINT("real: ");
-			//print_hex(real_data);
+			DDR_DBG_PRINT("\r\nexpt: ");
+			print_hex(expt_data);
+			DDR_DBG_PRINT("real: ");
+			print_hex(real_data);
 		}
 
 	}
 	for (i = 0; i < 4; i++) {
 		expt_data = __raw_readl(DDRMC_BIST_(PARM_DDRMC_BIST_FAIL_ALL_DATA0_ADDR + i * 4));
 		if (1) {
-			//DDR_DBG_PRINT("\r\nfail_sum: ");
-			//print_hex(expt_data);
+			DDR_DBG_PRINT("\r\nfail_sum: ");
+			print_hex(expt_data);
 		}
 	}
 }
@@ -2380,11 +2473,11 @@ int bist_test()
 
 	if((__raw_readl(DDRMC_BIST_(PARM_DDRMC_BIST_RESULT_ADDR))&0x2) == 0x0)
 	{
-		//DDR_DBG_PRINT(" bist pass");
+		DDR_DBG_PRINT(" bist pass");
 		return 0;
 	} else
 	{
-		//DDR_DBG_PRINT(" bist fail");
+		DDR_DBG_PRINT(" bist fail");
 		print_bist_fail();
 //		while (1);
 		return 1;
@@ -2413,7 +2506,7 @@ int dram_bist_test(u32 start)
 	int ret = 0;
 //	size = 0xfffffe;//512x16 all memory space
 //	size = 0x7ffffe;//256x16 all memory space
-	size = 0x0fe;
+	size = 0x7ffffe;
    // if (start == 1) {
 //	     bist_addr = 0x20000000; //dram_info.cs1_size};
     //    }
@@ -2424,30 +2517,30 @@ int dram_bist_test(u32 start)
 
 #if bist_test_type==0
 
-	/*if(start % 6==0) {
-		//DDR_DBG_PRINT("BIST_ALLWRC USER_DATA_PATTERN");
+	if(start % 6==0) {
+		DDR_DBG_PRINT("BIST_ALLWRC USER_DATA_PATTERN");
 	    bist_init(BIST_ALLWRC, USER_DATA_PATTERN, 5, size, bist_addr);
 	}
 	else if(start % 6==1) {
-		//DDR_DBG_PRINT("BIST_ALLWRC SIPI_DATA_PATTERN");
+		DDR_DBG_PRINT("BIST_ALLWRC SIPI_DATA_PATTERN");
 	    bist_init(BIST_ALLWRC, SIPI_DATA_PATTERN, 5, size, bist_addr);
 	}
 	else if(start % 6==2) {
-		//DDR_DBG_PRINT("BIST_ALLWRC LFSR_DATA_PATTERN");
+		DDR_DBG_PRINT("BIST_ALLWRC LFSR_DATA_PATTERN");
 	    bist_init(BIST_ALLWRC, LFSR_DATA_PATTERN, 5, size, bist_addr);
 	}
 	else if(start % 6==3) {
-		//DDR_DBG_PRINT("BIST_ONEWRC USER_DATA_PATTERN");
+		DDR_DBG_PRINT("BIST_ONEWRC USER_DATA_PATTERN");
 	    bist_init(BIST_ONEWRC, USER_DATA_PATTERN, 5, size, bist_addr);
 	}
 	else if(start % 6==4) {
-		//DDR_DBG_PRINT("BIST_ONEWRC SIPI_DATA_PATTERN");
+		DDR_DBG_PRINT("BIST_ONEWRC SIPI_DATA_PATTERN");
 	    bist_init(BIST_ONEWRC, SIPI_DATA_PATTERN, 5, size, bist_addr);
 	}
 	else if(start % 6==5) {
-		//DDR_DBG_PRINT("BIST_ONEWRC LFSR_DATA_PATTERN");
+		DDR_DBG_PRINT("BIST_ONEWRC LFSR_DATA_PATTERN");
 	    bist_init(BIST_ONEWRC, LFSR_DATA_PATTERN, 5, size, bist_addr);
-	}*/
+	}
 	    bist_init(BIST_ONEWRC, USER_DATA_PATTERN, 5, size, bist_addr);
 #elif bist_test_type==1
 //bist read or write only
@@ -2507,6 +2600,7 @@ void sdram_init()
 	u32 i, j;
 	u32 fn;
 	// ddr init start
+	DDR_DBG_PRINT("\r\n1606: ");
 	DDR_DBG_PRINT("\r\nddr init start\r\n");
 	sdram_print_lockvalue();
 
@@ -2514,11 +2608,11 @@ void sdram_init()
 	dram_info_detect();
 
 	//zq calibration
-//	DDR_DBG_PRINT("\r\nzq calibration\r\n");
+	DDR_DBG_PRINT("\r\nzq calibration\r\n");
     
-//    ddrphy_zqc_seq();  
+    ddrphy_zqc_seq();  
 	//pinmux setting
-	//DDR_DBG_PRINT("\r\npinmux setting\r\n");
+	DDR_DBG_PRINT("\r\npinmux setting\r\n");
 	ddrphy_pinmux_set();
 //	ddrphy_ca_deskew_pre_set(); //use for debug 
 //
@@ -2574,8 +2668,8 @@ void sdram_init()
 	/***memtest***/
 	//dram_mem_test(0x80000000,0xc0000000);
 	DDR_DBG_PRINT("\r\ndram_bist_test start\r\n");
-	for (i = 0; i < 2; i++) {
-		//DDR_DBG_PRINT("\r\nloop:");
+	for (i = 0; i < 60; i++) {
+		DDR_DBG_PRINT("\r\nloop:");
 		print_dec(i);
 		dram_bist_test(i);
 //		//print_hex(__raw_readl(DDRMC_0_(PARM_DDRMC_CFG32_ADDR)));//mrr, temp sensor

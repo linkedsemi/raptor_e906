@@ -42,7 +42,7 @@
 #define LP4_FN_MAX		1
 
 
-#define TEST_DEBUG_LOG_LEVEL	0 //0:necessary log, 1:init info log 2:training log and more init flow log
+#define TEST_DEBUG_LOG_LEVEL	8 //0:necessary log, 1:init info log 2:training log and more init flow log
 
 //training turn on/off configuration by customer
 /*
@@ -92,7 +92,7 @@
 
 #define   D_DRAM_DDR5 1
 
-//#define DRAM_DQ_X16_MODE
+#define DRAM_DQ_X16_MODE
 
 
 //#define D_DDR_2CORE
@@ -108,7 +108,7 @@
 #define RDEYE_PASS_WIN_MIN			    0x10
 
 //DDR4 RD(50%-93%) ODT
-#define DDR4_RDEYE_ODT_VREFDQ_MIN		0x50
+#define DDR4_RDEYE_ODT_VREFDQ_MIN		0x20
 #define DDR4_RDEYE_ODT_VREFDQ_MAX		0x60
 //DDR4 RD(50%) NO ODT
 #define DDR4_RDEYE_VREFDQ_MIN			0x40
@@ -258,7 +258,8 @@
        #define CA_BIT_PATTERN_AC0_2			0xfeadc58b
        #define CA_BIT_PATTERN_AC0_3			0x765c3210
        #define CA_BIT_PATTERN_AC0_4			0xfedcba98
-       #define CA_BIT_PATTERN_AC0_5			0xfeef0000
+    //    #define CA_BIT_PATTERN_AC0_5			0xfeef0000
+       #define CA_BIT_PATTERN_AC0_5			0xC0010000
 
        #define CA_BIT_PATTERN_AC1_1			0x76543210
        #define CA_BIT_PATTERN_AC1_2			0xfedcba98
@@ -271,7 +272,7 @@
        #define DQ_BIT_OUT_IN_PATTERN_DS0	0x00040004
        #define DQ_BIT_OUT_PATTERN_DS1		0x76548130
        #define DQ_BIT_IN_PATTERN_DS1		0x76541820
-       #define DQ_BIT_OUT_IN_PATTERN_DS1	0x00003002
+       #define DQ_BIT_OUT_IN_PATTERN_DS1	0x00030002
        #define DQ_BIT_OUT_PATTERN_DS2		0x76543210
        #define DQ_BIT_IN_PATTERN_DS2		0x76543210
        #define DQ_BIT_OUT_IN_PATTERN_DS2	0x00080008
