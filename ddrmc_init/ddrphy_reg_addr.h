@@ -202,6 +202,9 @@
 #define PARM_DDRPHY_DS0_CFG33_ADDR                            0x2084 
 #define PARM_DDRPHY_DS0_CFG34_ADDR                            0x2088 
 #define PARM_DDRPHY_DS0_CFG35_ADDR                            0x208c 
+#define PARM_DDRPHY_DS0_CFG36_ADDR                            0x2090 
+#define PARM_DDRPHY_DS0_CFG37_ADDR                            0x2094 
+#define PARM_DDRPHY_DS0_CFG38_ADDR                            0x2098 
 #define PARM_DDRPHY_DS0_STS0_ADDR                             0x20c0 
 #define PARM_DDRPHY_DS0_STS1_ADDR                             0x20c4 
 #define PARM_DDRPHY_DS0_STS2_ADDR                             0x20c8 
@@ -299,6 +302,9 @@
 #define PARM_DDRPHY_DS1_CFG33_ADDR                            0x3084 
 #define PARM_DDRPHY_DS1_CFG34_ADDR                            0x3088 
 #define PARM_DDRPHY_DS1_CFG35_ADDR                            0x308c 
+#define PARM_DDRPHY_DS1_CFG36_ADDR                            0x3090 
+#define PARM_DDRPHY_DS1_CFG37_ADDR                            0x3094 
+#define PARM_DDRPHY_DS1_CFG38_ADDR                            0x3098 
 #define PARM_DDRPHY_DS1_STS0_ADDR                             0x30c0 
 #define PARM_DDRPHY_DS1_STS1_ADDR                             0x30c4 
 #define PARM_DDRPHY_DS1_STS2_ADDR                             0x30c8 

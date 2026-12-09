@@ -186,9 +186,9 @@
 #define  D_DDRPHY_DDR4_GEN_TMG8_1066                             0x000A00FF //RD ODT
 #define  D_DDRPHY_DDR4_GEN_TMG9_1066                             0x00104055 //IO -0
 #define D_DDRPHY_DDR4_GEN_TMG10_1066                             0x00405858 //IO -1
-#define D_DDRPHY_DDR4_GEN_TMG11_1066                             0x016A1003 //PLL-0
-#define D_DDRPHY_DDR4_GEN_TMG12_1066                             0xF8000A00 //PLL-1
-#define D_DDRPHY_DDR4_GEN_TMG13_1066                             0x00010000 //MISC
+#define D_DDRPHY_DDR4_GEN_TMG11_1066                             0xc1651426 //PLL-0
+#define D_DDRPHY_DDR4_GEN_TMG12_1066                             0xb0000a00 //PLL-1
+#define D_DDRPHY_DDR4_GEN_TMG13_1066                             0x00190002 //MISC
 
 /*-------------------933--------------------*/
 #define  D_DDRPHY_DDR4_GEN_TMG0_933                              0x00000001 //DLL-0

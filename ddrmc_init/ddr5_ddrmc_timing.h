@@ -3,9 +3,9 @@
 //{{{
 #define     D_DDRMC_DDR5_TMG0_1333        0x26EA0009  //t_rp             t_rpab                        
 #define     D_DDRMC_DDR5_TMG1_1333        0x040B2409  //t_rtp    t_mrd   t_wr       t_rcd              
-#define     D_DDRMC_DDR5_TMG2_1333        0x03450608  //t_rtw            t_cke      t_xp               
+#define     D_DDRMC_DDR5_TMG2_1333        0x03550608  //t_rtw            t_cke      t_xp               
 #define     D_DDRMC_DDR5_TMG3_1333        0x03010000  //t_wtw    t_rtr   t_wtw_cs   t_rtr_cs           
-#define     D_DDRMC_DDR5_TMG4_1333        0x00160304  //t_wtr_cs t_wtr   t_rrd      t_ccd              
+#define     D_DDRMC_DDR5_TMG4_1333        0x001C0304  //t_wtr_cs t_wtr   t_rrd      t_ccd              
 #define     D_DDRMC_DDR5_TMG5_1333        0x39D70204  //t_wtr_l          t_rrd_l    t_ccd_l            
 //    `ifdef D_DDR_X8
 #define     D_DDRMC_DDR5_TMG6_1333        0x4400010F  //t_rfcpb          t_rfc                         
@@ -16,11 +16,11 @@
 #define     D_DDRMC_DDR5_TMG8_1333        0x0C0C000C  //t_cksrx  t_cksre t_ppd      t_escke            
 #define     D_DDRMC_DDR5_TMG9_1333        0x00001318  //t_fc     t_faw              t_ras              
 #define    D_DDRMC_DDR5_TMG10_1333        0x00000202  //t_dllk                                         
-#define    D_DDRMC_DDR5_TMG11_1333        0x090A0909  //dqs_oe   data_oe wdm_lat    wdata_lat          
+#define    D_DDRMC_DDR5_TMG11_1333        0x0A0B0A0A  //dqs_oe   data_oe wdm_lat    wdata_lat          
 #define    D_DDRMC_DDR5_TMG12_1333        0x0000000B  //                 data_ie_x8 data_ie_x16        
 #define    D_DDRMC_DDR5_TMG13_1333        0x00000000
 #define    D_DDRMC_DDR5_TMG14_1333        0x00000000
-#define    D_DDRMC_DDR5_TMG15_1333        0x00000000
+#define    D_DDRMC_DDR5_TMG15_1333        0x0001f000
 #define    D_DDRMC_DDR5_TMG16_1333        0x07010000
 #define    D_DDRMC_DDR5_TMG17_1333        0x000fff00
 #define    D_DDRMC_DDR5_TMG18_1333        0x0003ff00
