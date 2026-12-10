@@ -61,164 +61,6 @@ extern void sdram_init();
 
 K_MSGQ_DEFINE(rst_notify_msgq, sizeof(uint32_t), 8, 4);
 
-void pll_clk_cfg()
-{
-    TOP_DIG_CFG -> APLL_CTL0 = 0x81aa0412;
-    TOP_DIG_CFG -> BPLL_CTL0 = 0x82820414;
-    TOP_DIG_CFG -> CPLL_CTL0 = 0x81820412;
-    TOP_DIG_CFG -> DPLL_CTL0 = 0x81aa0412;
-    TOP_DIG_CFG -> VPLL_CTL0 = 0x894a1452;
-}
-
-    // #define FPGA_DDR32(off) (*(volatile uint32_t *)(0xa4010000u + (off)))
-    // void fpga_ddr_init(void)
-    // {
-    //     /* 8 组 DDRPHY 时序初值（每组 3 个寄存器） */
-    //     FPGA_DDR32(0x000) = 0x01000202;
-    //     FPGA_DDR32(0x004) = 0x00000000;
-    //     FPGA_DDR32(0x008) = 0x00000000;
-    //     FPGA_DDR32(0x010) = 0x01000202;
-    //     FPGA_DDR32(0x014) = 0x00000000;
-    //     FPGA_DDR32(0x018) = 0x00000000;
-    //     FPGA_DDR32(0x020) = 0x01000202;
-    //     FPGA_DDR32(0x024) = 0x00000000;
-    //     FPGA_DDR32(0x028) = 0x00000000;
-    //     FPGA_DDR32(0x030) = 0x01000202;
-    //     FPGA_DDR32(0x034) = 0x00000000;
-    //     FPGA_DDR32(0x038) = 0x00000000;
-    //     FPGA_DDR32(0x040) = 0x01000202;
-    //     FPGA_DDR32(0x044) = 0x00000000;
-    //     FPGA_DDR32(0x048) = 0x00000000;
-    //     FPGA_DDR32(0x050) = 0x01000202;
-    //     FPGA_DDR32(0x054) = 0x00000000;
-    //     FPGA_DDR32(0x058) = 0x00000000;
-    //     FPGA_DDR32(0x060) = 0x01000202;
-    //     FPGA_DDR32(0x064) = 0x00000000;
-    //     FPGA_DDR32(0x068) = 0x00000000;
-    //     FPGA_DDR32(0x070) = 0x01000202;
-    //     FPGA_DDR32(0x074) = 0x00000000;
-    //     FPGA_DDR32(0x078) = 0x00000000;
-
-    //     /* 控制器 / PHY 基础配置 */
-    //     FPGA_DDR32(0x080) = 0x00030200;
-    //     FPGA_DDR32(0x084) = 0x00201010;
-    //     FPGA_DDR32(0x088) = 0x11301522;
-    //     FPGA_DDR32(0x08c) = 0x00000000;
-    //     FPGA_DDR32(0x090) = 0x00000000;
-    //     FPGA_DDR32(0x094) = 0x00000000;
-    //     FPGA_DDR32(0x098) = 0x00000000;
-    //     FPGA_DDR32(0x09c) = 0x04000000;
-    //     FPGA_DDR32(0x0a0) = 0x00000000;
-    //     FPGA_DDR32(0x0a4) = 0x00000800;
-    //     FPGA_DDR32(0x0a8) = 0x00000000;
-    //     FPGA_DDR32(0x0ac) = 0x00000000;
-    //     FPGA_DDR32(0x0b0) = 0x00000000;
-    //     FPGA_DDR32(0x0b4) = 0x00000000;
-    //     FPGA_DDR32(0x0b8) = 0x00000000;
-    //     FPGA_DDR32(0x0bc) = 0x0F00F040;
-    //     FPGA_DDR32(0x0c0) = 0x00FF0000;
-    //     FPGA_DDR32(0x0c4) = 0xFFFFFFFF;
-    //     FPGA_DDR32(0x0c8) = 0xFFFFFFFF;
-    //     FPGA_DDR32(0x0cc) = 0x00000000;
-    //     FPGA_DDR32(0x0d4) = 0x00C90000;
-    //     FPGA_DDR32(0x0d8) = 0x0000F800;
-    //     FPGA_DDR32(0x0dc) = 0x3F3F3F3F;
-    //     FPGA_DDR32(0x0e0) = 0x3F3F3F3F;
-    //     FPGA_DDR32(0x0e4) = 0x00000000;
-    //     FPGA_DDR32(0x0e8) = 0x00000000;
-    //     FPGA_DDR32(0x0ec) = 0x00000000;
-    //     FPGA_DDR32(0x0f0) = 0x00000000;
-    //     FPGA_DDR32(0x0f4) = 0x00000000;
-
-    //     /* 时序 / 训练参数 */
-    //     FPGA_DDR32(0x180) = 0x000A000A;
-    //     FPGA_DDR32(0x184) = 0x030B120A;
-    //     FPGA_DDR32(0x188) = 0x00060507;
-    //     FPGA_DDR32(0x18c) = 0x00010000;
-    //     FPGA_DDR32(0x190) = 0x000A0402;
-    //     FPGA_DDR32(0x194) = 0x000F0504;
-    //     FPGA_DDR32(0x198) = 0x000000EA;
-    //     FPGA_DDR32(0x19c) = 0x000000F0;
-    //     FPGA_DDR32(0x1a0) = 0x0A0A020A;
-    //     FPGA_DDR32(0x1a4) = 0x06B01416;
-    //     FPGA_DDR32(0x1a8) = 0x01030202;
-    //     FPGA_DDR32(0x1ac) = 0x06060505;
-    //     FPGA_DDR32(0x1b0) = 0x00000008;
-    //     FPGA_DDR32(0x1b4) = 0x00000000;
-    //     FPGA_DDR32(0x1b8) = 0x00000000;
-    //     FPGA_DDR32(0x1bc) = 0x0001F000;
-    //     FPGA_DDR32(0x1c0) = 0x07010000;
-    //     FPGA_DDR32(0x1c4) = 0x000FFF00;
-    //     FPGA_DDR32(0x1c8) = 0x0003FF00;
-    //     FPGA_DDR32(0x1cc) = 0x00000000;
-    //     FPGA_DDR32(0x1d0) = 0x00000022;
-
-    //     /* 训练：触发 DFI 训练，再按状态机逐级推进 */
-    //     FPGA_DDR32(0x088) = 0x01301522;
-    //     FPGA_DDR32(0x080) = 0x00330001;
-    //     FPGA_DDR32(0x080) = 0x00330100;
-    //     FPGA_DDR32(0x0d8) = 0x0000F800;
-    //     FPGA_DDR32(0x0d8) = 0x0020f800;
-    //     FPGA_DDR32(0x0d8) = 0x0020f802;
-    //     FPGA_DDR32(0x0d8) = 0x0030f802;
-
-    //     FPGA_DDR32(0x0fc) = 0x03000000;
-    //     FPGA_DDR32(0x0f8) = 0x01000000;
-    //     FPGA_DDR32(0x100) = 0x01000002;
-
-    //     FPGA_DDR32(0x0fc) = 0x06000000;
-    //     FPGA_DDR32(0x0f8) = 0x01000C00;
-    //     FPGA_DDR32(0x100) = 0x01000002;
-
-    //     FPGA_DDR32(0x0fc) = 0x05000000;
-    //     FPGA_DDR32(0x0f8) = 0x01000400;
-    //     FPGA_DDR32(0x100) = 0x01000002;
-
-    //     FPGA_DDR32(0x0fc) = 0x04000000;
-    //     FPGA_DDR32(0x0f8) = 0x01000000;
-    //     FPGA_DDR32(0x100) = 0x01000002;
-
-    //     FPGA_DDR32(0x0fc) = 0x02000000;
-    //     FPGA_DDR32(0x0f8) = 0x01000020;
-    //     FPGA_DDR32(0x100) = 0x01000002;
-
-    //     FPGA_DDR32(0x0fc) = 0x01000000;
-    //     FPGA_DDR32(0x0f8) = 0x01000001;
-    //     FPGA_DDR32(0x100) = 0x01000002;
-
-    //     FPGA_DDR32(0x0fc) = 0x00000000;
-    //     FPGA_DDR32(0x0f8) = 0x01000A44;
-    //     FPGA_DDR32(0x100) = 0x01000002;
-
-    //     FPGA_DDR32(0x124) = 0x0000007F;
-    //     FPGA_DDR32(0x0f8) = 0x01000E44;
-    //     FPGA_DDR32(0x100) = 0x01000010;
-
-    //     FPGA_DDR32(0x1cc) = 0x00001000;
-    //     FPGA_DDR32(0x1b4) = 0x00000000;
-    //     FPGA_DDR32(0x1c0) = 0x07010050;
-    //     FPGA_DDR32(0x1bc) = 0x8001F000;
-    //     FPGA_DDR32(0x0f4) = 0x00000080;
-    //     FPGA_DDR32(0x084) = 0x00221010;
-    //     FPGA_DDR32(0x084) = 0x00021010;
-    //     FPGA_DDR32(0x088) = 0x00311642;
-    //     FPGA_DDR32(0x098) = 0x00000000;
-    //     FPGA_DDR32(0x09c) = 0x00200000;
-    //     FPGA_DDR32(0x0a0) = 0x00000000;
-    //     FPGA_DDR32(0x0a4) = 0x00000080;
-    //     FPGA_DDR32(0x104) = 0x00000000;
-    //     FPGA_DDR32(0x108) = 0x00000000;
-    //     FPGA_DDR32(0x0c0) = 0x00FF0001;
-
-    //     FPGA_DDR32(0x000) = 0x01000002;
-    //     FPGA_DDR32(0x010) = 0x01000002;
-    //     FPGA_DDR32(0x020) = 0x01000002;
-    //     FPGA_DDR32(0x030) = 0x01000002;
-
-    //     /* 关 PCIe2（与 DDR 共用 AXI，清掉避免抢带宽） */
-    //     *(volatile uint32_t *)0x605005ccu = 0;
-    //     *(volatile uint32_t *)0x605005d0u = 0;
-    // }
 enum BOOT_ECC_CURVE_TYPE
 {
     BOOT_ECC_Curve_P256 = 3,
@@ -245,7 +87,7 @@ bool boot_ecc_verify(enum BOOT_ECC_CURVE_TYPE curve, uint8_t *pubkey_x, uint8_t 
  * line，作废掉内核超时队列后定时器中断报 store access fault）。本缓冲大小
  * 0xC00 是 32 的整数倍，对齐后作废范围正好落在自己范围内。
  * 放进 .noinit 则启动不用清零，CPU 不会先产生脏行。 */
-static uint8_t itb_meta[ITB_META_BUF_SIZE] __aligned(32) __noinit;
+static uint8_t itb_meta[ITB_META_BUF_SIZE] __aligned(CONFIG_DCACHE_LINE_SIZE) __noinit;
 
 /* 读 flash：走 secure boot 镜像的媒体读回调（g_boot_media_env 见 secureboot_syms.ld）；
    回调内部会加上 env->base_offset（A/B 分区基准） */
@@ -387,7 +229,7 @@ struct itb_dma_lli {
 };
 
 /* 第一块写通道寄存器，后续块放这里；LLP 低 2 位是 LMS，要求 4 字节对齐 */
-static struct itb_dma_lli itb_dma_chain[ITB_DMA_MAX_BLOCKS - 1U] __aligned(4);
+static struct itb_dma_lli itb_dma_chain[ITB_DMA_MAX_BLOCKS - 1U] __aligned(CONFIG_DCACHE_LINE_SIZE);
 
 static void itb_dma_start(const void *src, void *dst, uint32_t items, uint32_t llp)
 {
@@ -434,13 +276,8 @@ static void itb_dma_copy_async(const void *src, void *dst, uint32_t size)
         off += n;
     }
 
-    // /* 描述符在可 cache 的 SRAM（.bss）里：CPU 刚写入的是脏 cache 行，必须先
-    //  * 写回物理内存，否则 DMA 取 LLI 时读到全 0（现象：通道使能后 SAR/DAR/
-    //  * LLP/CTL 全为 0、CHEN 一直为 1、RAWTFR 不置位）。__sync_synchronize()
-    //  * 只是内存序屏障，不刷 cache。 */
-    csi_dcache_clean_range((unsigned long *)itb_dma_chain,
+    sys_cache_data_flush_range((unsigned long *)itb_dma_chain,
                            sizeof(itb_dma_chain));
-    __sync_synchronize();
     itb_dma_start(src, dst, bytes / 4U,
                   (size > bytes) ? (uint32_t)(uintptr_t)&itb_dma_chain[0] : 0U);
 }
@@ -483,6 +320,8 @@ static void itb_read_image(uint32_t flash_off, void *dst, uint32_t size,
     if (hash_algo != NULL) {
         fit_hash_init(hash_algo);
     }
+
+    sys_cache_data_invd_range(itb_stage_block(0), ITB_STAGE_BLOCK_SIZE);
 
     /* 1. 先把第一块读到暂存区 */
     itb_flash_read_async(flash_off, itb_stage_block(0), (chunk + 3U) & ~3U);
@@ -746,7 +585,6 @@ int main(void)
     c908_rst_irq_config();
     /* 1. PLL 1G时钟 SRAM 400M*/
     printk("step1 pll clk cfg\n");
-    // pll_clk_cfg();  //fpga 不生效
 
     // 开 DDR 时钟
     REG_FIELD_WR(CPU1_SYS_CFG -> DDR_SYS_CFG_REG1, DDR_SYS_APB_CLK_CLK_CG0_0, 0x1);
