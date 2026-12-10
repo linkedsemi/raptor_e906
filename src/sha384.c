@@ -2,10 +2,10 @@
 #include "reg_cpu0_sys.h"
 #include "reg_sha512_type.h"
 #include "field_manipulate.h"
-#include <core_rv32.h>
 #include <assert.h>
 #include "raptor.h"
 #include <zephyr/irq.h>
+#include <zephyr/cache.h>
 #include <zephyr/sys/printk.h>
 
 #define LS_SHA512 ((reg_sha512_t *)REG_SHA512_BASE)
@@ -58,7 +58,7 @@ static void block_calculate(uint32_t addr, uint32_t block_number)
     REG_FIELD_WR(LS_SHA512->CTRL, SHA512_CTRL_BLOCK_NUM, (block_number - 1));
     LS_SHA512->ADDR = addr & (~BIT(29));
     assert(((uint32_t)addr % 4) == 0);
-    csi_dcache_clean_range((void *)addr, block_number*LS_SHA512_BLOCK_SIZE);
+    sys_cache_data_flush_range((void *)addr, block_number*LS_SHA512_BLOCK_SIZE);
     // Hardware requirements include 610 and 810 development boards :
     // 1.irq_disable, 2.start, 3.intr_clr, 4.irq_enable, 5.intr_mask
     irq_disable(CPU_SHA512_IRQn);
