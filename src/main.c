@@ -38,6 +38,12 @@
 #define ITB_STAGE_ADDR       0x00610000U
 #define ITB_STAGE_BLOCK_SIZE 0x8000U
 
+/* C908 零级启动 feature.c: setup_boot_flag() 从 zsb 镜像
+ * _load_start + 0x8000 - 0x100（即 zsb 基址 + 0x7F00）读取 boot_flag：
+ * bit2 (FLAG_XTINSTEE) 置位时打开 MXSTATUS.XTINSTEE。须在释放复位前写入。 */
+#define ZSB_BOOT_FLAG_OFFSET 0x7f00U
+#define FLAG_XTINSTEE        0x4U
+
 typedef struct boot_media_env{
     uint32_t reg;
     uint32_t base_offset;
@@ -666,10 +672,16 @@ void boot_c908(void)
     }
     printk("itb: %d images loaded, zsb 0x%x\n", loaded, zsb_addr);
 
-    // 4. 校验已并入 itb_load_images()：secure_mode=1 且有公钥时校验
-    //    configuration 签名和 image hash，否则跳过
-    printk("step4 verify handled in itb_load_images()\n");
-
+    // 释放复位前写 zsb 的 boot_flag：setup_boot_flag() 据此打开
+    // MXSTATUS.XTINSTEE。e906 D-cache 已打开，写完 clean cache line，
+    // 保证 C908 复位后从 DDR 读到。
+    *(volatile uint32_t *)(uintptr_t)(zsb_addr + ZSB_BOOT_FLAG_OFFSET) =
+        FLAG_XTINSTEE;
+    sys_cache_data_flush_range(
+        (void *)(uintptr_t)(zsb_addr + ZSB_BOOT_FLAG_OFFSET),
+        sizeof(uint32_t));
+    printk("zsb boot_flag = 0x%x @0x%x\n", FLAG_XTINSTEE,
+           zsb_addr + ZSB_BOOT_FLAG_OFFSET);
 
     // 5. 释放C908复位；启动地址取 ITB 里 zsb 节点的 load；
     //    4个核的复位要一起释放，启动地址一样
