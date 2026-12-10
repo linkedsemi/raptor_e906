@@ -458,7 +458,10 @@
 #define PARM_DDRMC_TRAIN_CTRL6_ADDR                           0x18   
 #define PARM_DDRMC_TRAIN_CTRL7_ADDR                           0x1c   
 #define PARM_DDRMC_TRAIN_CTRL8_ADDR                           0x20   
-#define PARM_DDRMC_TRAIN_CTRL9_ADDR                           0x24  
+#define PARM_DDRMC_TRAIN_CTRL9_ADDR                           0x24
+#define PARM_DDRMC_TRAIN_CTRL10_ADDR                          0x28
+#define PARM_DDRMC_TRAIN_CTRL11_ADDR                          0x2c
+#define PARM_DDRMC_TRAIN_CTRL12_ADDR                          0x30
 #define PARM_DDRMC_TRAIN_READ_PATTERN_CFG0_ADDR               0x34  
 #define PARM_DDRMC_TRAIN_READ_PATTERN_CFG1_ADDR               0x38  
 #define PARM_DDRMC_TRAIN_STRB_0_ADDR                          0x40   

@@ -8,7 +8,7 @@
 #define     D_DDRMC_DDR5_TMG4_1333        0x001C0304  //t_wtr_cs t_wtr   t_rrd      t_ccd              
 #define     D_DDRMC_DDR5_TMG5_1333        0x39D70204  //t_wtr_l          t_rrd_l    t_ccd_l            
 //    `ifdef D_DDR_X8
-#define     D_DDRMC_DDR5_TMG6_1333        0x4400010F  //t_rfcpb          t_rfc                         
+#define     D_DDRMC_DDR5_TMG6_1333        0x440000EA  //t_rfcpb   rfcsb       t_rfc                         
 //    `else
 //#define     D_DDRMC_DDR5_TMG6_1333        0x440000C2  //t_rfcpb          t_rfc                         
 //    `endif
@@ -16,12 +16,15 @@
 #define     D_DDRMC_DDR5_TMG8_1333        0x0C0C000C  //t_cksrx  t_cksre t_ppd      t_escke            
 #define     D_DDRMC_DDR5_TMG9_1333        0x00001318  //t_fc     t_faw              t_ras              
 #define    D_DDRMC_DDR5_TMG10_1333        0x00000202  //t_dllk                                         
-#define    D_DDRMC_DDR5_TMG11_1333        0x0A0B0A0A  //dqs_oe   data_oe wdm_lat    wdata_lat          
-#define    D_DDRMC_DDR5_TMG12_1333        0x0000000B  //                 data_ie_x8 data_ie_x16        
+// #define    D_DDRMC_DDR5_TMG11_1333        0x0B0C0B0B  // 2N MODE dqs_oe   data_oe wdm_lat    wdata_lat   
+#define    D_DDRMC_DDR5_TMG11_1333        0x0A0B0A0A  //1N MODE dqs_oe   data_oe wdm_lat    wdata_lat          
+// #define    D_DDRMC_DDR5_TMG12_1333        0x0004000C  //  2N MODE       data_ie_x8 data_ie_x16        
+#define    D_DDRMC_DDR5_TMG12_1333        0x0700000B  //  1N MODE     data_ie_x8 data_ie_x16        
 #define    D_DDRMC_DDR5_TMG13_1333        0x00000000
-#define    D_DDRMC_DDR5_TMG14_1333        0x00000000
+#define    D_DDRMC_DDR5_TMG14_1333        0x00000000 // BIT31 for ref burst en bit 29:28 perbank mode
 #define    D_DDRMC_DDR5_TMG15_1333        0x0001f000
-#define    D_DDRMC_DDR5_TMG16_1333        0x07010000
+// #define    D_DDRMC_DDR5_TMG16_1333        0x87010000  //2N MODE
+#define    D_DDRMC_DDR5_TMG16_1333        0x07010000  //1N MODE
 #define    D_DDRMC_DDR5_TMG17_1333        0x000fff00
 #define    D_DDRMC_DDR5_TMG18_1333        0x0003ff00
 #define    D_DDRMC_DDR5_TMG19_1333        0x00000000

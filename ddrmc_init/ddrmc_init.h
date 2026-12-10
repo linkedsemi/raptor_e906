@@ -22,16 +22,16 @@
 
 //loopback test configuration by customer
 #define loopback_test_type 0   // 0:loopback_Scan_test  1:loopback_ac_dq_test
-#define loopback_ac_en		1  // ac enable
-#define loopback_ac1_en		1  // ac1 enable
+#define loopback_ac_en		0  // ac enable
+#define loopback_ac1_en		0  // ac1 enable
 #define loopback_dq0_ds0_en 1  // dq0_ds0 enable
 #define loopback_dq0_ds1_en 1  // dq0_ds1 enable
-#define loopback_dq0_ds2_en 1  // dq0_ds2 enable
-#define loopback_dq0_ds3_en 1  // dq0_ds3 enable
-#define loopback_dq1_ds0_en 1  // dq1_ds0 enable
-#define loopback_dq1_ds1_en 1  // dq1_ds1 enable
-#define loopback_dq1_ds2_en 1  // dq1_ds2 enable
-#define loopback_dq1_ds3_en 1  // dq1_ds3 enable
+#define loopback_dq0_ds2_en 0  // dq0_ds2 enable
+#define loopback_dq0_ds3_en 0  // dq0_ds3 enable
+#define loopback_dq1_ds0_en 0  // dq1_ds0 enable
+#define loopback_dq1_ds1_en 0  // dq1_ds1 enable
+#define loopback_dq1_ds2_en 0  // dq1_ds2 enable
+#define loopback_dq1_ds3_en 0  // dq1_ds3 enable
 #define loopback_type 1		   //1:external loopback  0:internal loopback
 
 
@@ -601,36 +601,36 @@ enum BIST_MODE
 };
 
 //USER PATTERN
-#define	BIST_DATA_00_PATTERN		0xFFFFFFFF  //0xFFFFFFFF 
-#define	BIST_DATA_01_PATTERN		0x00000000  //0x00000000 
-#define	BIST_DATA_02_PATTERN		0xFFFFFFFF  //0xFFFFFFFF 
-#define	BIST_DATA_03_PATTERN		0x00000000  //0x00000000 
-#define	BIST_DATA_04_PATTERN		0x00000000  //0x00000000 
-#define	BIST_DATA_05_PATTERN		0xFFFFFFFF  //0xFFFFFFFF 
-#define	BIST_DATA_06_PATTERN		0x00000000  //0x00000000 
-#define	BIST_DATA_07_PATTERN		0xFFFFFFFF  //0xFFFFFFFF 
-#define	BIST_DATA_08_PATTERN		0x00000000  //0x00000000 
-#define	BIST_DATA_09_PATTERN		0x00000000  //0x00000000 
-#define	BIST_DATA_10_PATTERN		0xFFFFFFFF  //0xFFFFFFFF 
-#define	BIST_DATA_11_PATTERN		0xFFFFFFFF  //0xFFFFFFFF 
-#define	BIST_DATA_12_PATTERN		0xFFFFFFFF  //0xFFFFFFFF 
-#define	BIST_DATA_13_PATTERN		0xFFFFFFFF  //0xFFFFFFFF 
-#define	BIST_DATA_14_PATTERN		0x00000000  //0x00000000 
-#define	BIST_DATA_15_PATTERN		0x00000000  //0x00000000 
-#define	BIST_DATA_16_PATTERN		0xFFFFFFFF  //0xFFFFFFFF 
-#define	BIST_DATA_17_PATTERN		0xFFFFFFFF  //0xFFFFFFFF 
-#define	BIST_DATA_18_PATTERN		0xFFFFFFFF  //0xFFFFFFFF 
-#define	BIST_DATA_19_PATTERN		0xFFFFFFFF  //0xFFFFFFFF 
-#define	BIST_DATA_20_PATTERN		0x00000000  //0x00000000 
-#define	BIST_DATA_21_PATTERN		0x00000000  //0x00000000 
-#define	BIST_DATA_22_PATTERN		0x00000000  //0x00000000 
-#define	BIST_DATA_23_PATTERN		0x00000000  //0x00000000 
-#define	BIST_DATA_24_PATTERN		0x00000000  //0x00000000 
-#define	BIST_DATA_25_PATTERN		0x00000000  //0x00000000 
-#define	BIST_DATA_26_PATTERN		0x00000000  //0x00000000 
-#define	BIST_DATA_27_PATTERN		0x00000000  //0x00000000 
-#define	BIST_DATA_28_PATTERN		0xFFFFFFFF  //0xFFFFFFFF 
-#define	BIST_DATA_29_PATTERN		0xFFFFFFFF  //0xFFFFFFFF 
+#define	BIST_DATA_00_PATTERN		0xFFFFFFFF 
+#define	BIST_DATA_01_PATTERN		0x00000000 
+#define	BIST_DATA_02_PATTERN		0xFFFFFFFF 
+#define	BIST_DATA_03_PATTERN		0x00000000 
+#define	BIST_DATA_04_PATTERN		0x00000000 
+#define	BIST_DATA_05_PATTERN		0xFFFFFFFF 
+#define	BIST_DATA_06_PATTERN		0x00000000 
+#define	BIST_DATA_07_PATTERN		0xFFFFFFFF 
+#define	BIST_DATA_08_PATTERN		0x00000000 
+#define	BIST_DATA_09_PATTERN		0x00000000 
+#define	BIST_DATA_10_PATTERN		0xFFFFFFFF 
+#define	BIST_DATA_11_PATTERN		0xFFFFFFFF 
+#define	BIST_DATA_12_PATTERN		0xFFFFFFFF 
+#define	BIST_DATA_13_PATTERN		0xFFFFFFFF 
+#define	BIST_DATA_14_PATTERN		0x00000000 
+#define	BIST_DATA_15_PATTERN		0x00000000 
+#define	BIST_DATA_16_PATTERN		0xFFFFFFFF 
+#define	BIST_DATA_17_PATTERN		0xFFFFFFFF 
+#define	BIST_DATA_18_PATTERN		0xFFFFFFFF 
+#define	BIST_DATA_19_PATTERN		0xFFFFFFFF 
+#define	BIST_DATA_20_PATTERN		0x00000000 
+#define	BIST_DATA_21_PATTERN		0x00000000 
+#define	BIST_DATA_22_PATTERN		0x00000000 
+#define	BIST_DATA_23_PATTERN		0xFFFFFFFF 
+#define	BIST_DATA_24_PATTERN		0xFFFFFFFF 
+#define	BIST_DATA_25_PATTERN		0x00000000 
+#define	BIST_DATA_26_PATTERN		0x00000000 
+#define	BIST_DATA_27_PATTERN		0x00000000 
+#define	BIST_DATA_28_PATTERN		0xFFFFFFFF 
+#define	BIST_DATA_29_PATTERN		0xFFFFFFFF 
 #define	BIST_DATA_30_PATTERN		0xFFFFFFFF  //0xFFFFFFFF 
 #define	BIST_DATA_31_PATTERN		0xFFFFFFFF  //0xFFFFFFFF 
 

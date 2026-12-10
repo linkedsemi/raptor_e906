@@ -32,8 +32,8 @@
 #define  D_DDRPHY_DDR5_DS3_TMG5_1333                              0x00008000 //DS3-WRLVL DL
 #define  D_DDRPHY_DDR5_GEN_TMG2_1333                              0x000000FF //DATA OE
 #define  D_DDRPHY_DDR5_GEN_TMG3_1333                              0x000000FF //DQS  OE
-#define  D_DDRPHY_DDR5_DS0_TMG6_1333                              0x000000FF //DQS  OUT
-#define  D_DDRPHY_DDR5_DS1_TMG6_1333                              0x000000FF //DQS  OUT
+#define  D_DDRPHY_DDR5_DS0_TMG6_1333                              0x000000fc //DQS  OUT
+#define  D_DDRPHY_DDR5_DS1_TMG6_1333                              0x000000fc//DQS  OUT
 #define  D_DDRPHY_DDR5_DS2_TMG6_1333                              0x000000FF //DQS  OUT
 #define  D_DDRPHY_DDR5_DS3_TMG6_1333                              0x000000FF //DQS  OUT
 #define  D_DDRPHY_DDR5_GEN_TMG4_1333                              0x00000FFF //DATA IE

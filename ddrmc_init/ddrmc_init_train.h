@@ -36,10 +36,10 @@ void ddrphy_train_lpddr4_wr_pattern();
 void ddrphy_train_lpddr4_wreye(u32 vref_scan_en,u32 fn);
 void ddrphy_train_lpddr4(u32 ddr_clk, u32 fn);
 void ddrphy_lpddr4_train_read_training(u32 train_ddrphy,u32 fn);
-void ddrphy_lpddr4_train_ca_training(u32 train_phy,u32 core_num, u32 ddr_clk, u32 fn);
-void ddrphy_train_lpddr4_caeye(u32 vref_scan_en, u32 fn);
-void ddrphy_train_lpddr4_cadsk(u32 fn);
-void ddrphy_train_lpddr4_ca_pattern(u32 train_phy,u32 core_num);
+void ddrphy_ddr5_train_ca_training(u32 train_phy,u32 core_num, u32 ddr_clk, u32 fn);
+void ddrphy_train_ddr5_caeye(u32 vref_scan_en, u32 fn);
+void ddrphy_train_ddr5_cadsk(u32 fn);
+void ddrphy_train_ddr5_ca_pattern(u32 train_phy,u32 core_num);
 void ddrphy_ca_cfg(u32 ddr_clk);
 
 // 牛芯未包含头文件
