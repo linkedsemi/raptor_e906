@@ -196,20 +196,28 @@ static void itb_flash_read_wait(void)
 }
 
 /*
- * 异步 DMA：直接配置 CPU0 AHB 上的 DMA0（DW AXI DMA）做 M2M 拷贝，
- * 不链接 dmacv3 HAL。32 位传输时 block_ts 只有 12 位（最多 4095 项 =
- * 16380 B），一个 32 KiB 的 staging 块拆成多个 block 用 LLI 串起来，
- * 由硬件自动续传；
+ * 异步 DMA：直接配置 CPU0 AHB 上的 DMA0（DW AHB DMAC，即 dmacv3）做 M2M
+ * 拷贝，不链接 dmacv3 HAL。32 位传输时 BLOCK_TS 的位宽由 RTL 的
+ * DMAH_CHx_MAX_BLK_SIZE 决定，本实例是 11 位（最多 2047 项 = 8188 B），
+ * 一个 32 KiB 的 staging 块需要拆成多个 block。
+ *
+ * 多块传输按 databook（DW_ahb_dmac）：
+ *   - LLPx.LOC != 0 且 CTL.LLP_SRC_EN/LLP_DST_EN = 1 时启用链式；
+ *   - LLPx 指向第一个 LLI，硬件在每块开始前从 LLI 取 SAR/DAR/LLP/CTL，
+ *     覆盖通道寄存器，所以第一块也在 LLI 里（从 +0 开始）；
+ *   - 最后一个 LLI 的 LLP=0、LLP 位清零，链结束；
+ *   - 通道寄存器里的 SAR/DAR/CTL[1] 只在单块模式（LLPx=0）使用。
  * itb_dma_wait() 只等整条链完成（TFR 在最后一个 block 后置位）。
  * 目的地址按 4 字节向上取整，和 quad read 的约定一致。
  */
 #define ITB_DMA_CH            0U
-#define ITB_DMA_MAX_ITEMS     2047U
+#define ITB_DMA_MAX_ITEMS     2047U     /* 本 RTL BLOCK_TS 为 11 位 */
 #define ITB_DMA_BLOCK_BYTES   (ITB_DMA_MAX_ITEMS * 4U)
 #define ITB_DMA_MAX_BLOCKS    ((ITB_STAGE_BLOCK_SIZE + ITB_DMA_BLOCK_BYTES - 1U) / \
                                ITB_DMA_BLOCK_BYTES)
 /* CTL0：M2M、32 位、地址自增、1 项突发（与 HAL 的 M2M 默认一致）；
- * LLP 位让硬件从 LLI 里取下一块的 SAR/DAR/CTL */
+ * 多块模式还要带 LLP 位，databook 要求 LLPx.LOC != 0 且
+ * LLP_SRC_EN/LLP_DST_EN 为高才启用链式 */
 #define ITB_DMA_CTL0          ((2U << DMAC_DST_TR_WIDTH_POS) | \
                                (2U << DMAC_SRC_TR_WIDTH_POS))
 #define ITB_DMA_LLP_BITS      (DMAC_LLP_DST_EN_MASK | DMAC_LLP_SRC_EN_MASK)
@@ -228,9 +236,17 @@ struct itb_dma_lli {
     uint32_t dstat;
 };
 
-/* 第一块写通道寄存器，后续块放这里；LLP 低 2 位是 LMS，要求 4 字节对齐 */
-static struct itb_dma_lli itb_dma_chain[ITB_DMA_MAX_BLOCKS - 1U] __aligned(CONFIG_DCACHE_LINE_SIZE);
+/*
+ * 多块模式下的全部块描述符（包括第一块）。LLPx 指向 chain[0]，由硬件
+ * 依次取用；LLP 低 2 位是 LMS，要求 4 字节对齐。单块模式不使用本数组。
+ */
+static struct itb_dma_lli itb_dma_chain[ITB_DMA_MAX_BLOCKS] __aligned(CONFIG_DCACHE_LINE_SIZE);
 
+/*
+ * 单块模式：items 为块大小（32 位项数），llp=0，通道寄存器描述唯一块。
+ * 多块模式：llp=&itb_dma_chain[0]，CTL0 带 LLP 位；硬件会先从 LLPx 取
+ * 第一个 LLI 并覆盖 SAR/DAR/CTL，这里的 src/dst/items 只是占位。
+ */
 static void itb_dma_start(const void *src, void *dst, uint32_t items, uint32_t llp)
 {
     reg_dmac_t *dma = (reg_dmac_t *)(uintptr_t)REG_DMA0_BASE;
@@ -254,13 +270,22 @@ static void itb_dma_copy_async(const void *src, void *dst, uint32_t size)
 {
     const uint8_t *s = src;
     uint8_t *d = dst;
-    uint32_t off, bytes, i;
+    uint32_t off = 0;
+    uint32_t i = 0;
 
     size = (size + 3U) & ~3U;
+    if (size == 0U) {
+        return;
+    }
 
-    bytes = MIN(size, ITB_DMA_BLOCK_BYTES);
-    off = bytes;
-    for (i = 0; off < size; i++) {
+    /* 单块：LLPx=0，通道寄存器就是这一块的描述符 */
+    if (size <= ITB_DMA_BLOCK_BYTES) {
+        itb_dma_start(src, dst, size / 4U, 0U);
+        return;
+    }
+
+    /* 多块：第一块也放进 LLI；LLPx 指向 chain[0]，从 src/dst+0 开始 */
+    while (off < size) {
         uint32_t n = MIN(size - off, ITB_DMA_BLOCK_BYTES);
         bool more = (off + n) < size;
 
@@ -271,15 +296,19 @@ static void itb_dma_copy_async(const void *src, void *dst, uint32_t size)
         itb_dma_chain[i].ctl = ITB_DMA_CTL0 |
             (more ? ITB_DMA_LLP_BITS : 0U);
         itb_dma_chain[i].ctl_hi = n / 4U;
-        itb_dma_chain[i].sstat = 0;
-        itb_dma_chain[i].dstat = 0;
+        itb_dma_chain[i].sstat = 0U;
+        itb_dma_chain[i].dstat = 0U;
         off += n;
+        i++;
     }
 
     sys_cache_data_flush_range((unsigned long *)itb_dma_chain,
-                           sizeof(itb_dma_chain));
-    itb_dma_start(src, dst, bytes / 4U,
-                  (size > bytes) ? (uint32_t)(uintptr_t)&itb_dma_chain[0] : 0U);
+                               sizeof(itb_dma_chain));
+
+    /* 通道 SAR/DAR/CTL 会在取 LLP(0) 时被第一个 LLI 覆盖；这里仍传
+     * 第一块的值，保证单块/多块模式下的初始化一致。 */
+    itb_dma_start(src, dst, ITB_DMA_BLOCK_BYTES / 4U,
+                  (uint32_t)(uintptr_t)&itb_dma_chain[0]);
 }
 
 /* 等待已发起的异步 DMA 全部完成 */
@@ -287,7 +316,7 @@ static void itb_dma_wait(void)
 {
     reg_dmac_t *dma = (reg_dmac_t *)(uintptr_t)REG_DMA0_BASE;
 
-    /* DW DMA 的 TFR 在整条 LLI 链完成后置位 */
+    /* DW AHB DMAC 的 TFR 在整条 LLI 链完成后置位 */
     while ((dma->RAWTFR & (1U << ITB_DMA_CH)) == 0U) {
     }
     /* 兜底：确认通道已自动关闭（整条链结束） */
