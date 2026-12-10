@@ -9,12 +9,7 @@
 
 ## 构建
 
-```bash
-west init -m http://10.10.20.8:8000/sw/raptor_e906.git raptor_c908_boot
-cd raptor_c908_boot
-west update
-west build -b lsraptor_evb raptor_c908_boot
-```
+见 [README_BUILD.md](README_BUILD.md)。
 
 ## C908 启动镜像包（ITB）
 
@@ -29,8 +24,8 @@ e906 在 `boot_c908()` 里用 libfdt 解析 flash **0x20000（128 KiB）** 处�
 | zsb | 取 ITB 的 `load`（示例 `0xc03f8000`） | `zero_stage_boot/zero_stage_boot.bin`；节点名须以 `zsb` 开头，e906 用它设置 C908 复位向量 |
 | u-boot-nodtb | `0xc0400000` | U-Boot `CONFIG_TEXT_BASE` |
 
-参考 ITS（仓库根目录的 `boot.its` 是可直接使用的完整示例，其中 `/incbin/`
-路径按本机 SDK `/home/wsl/c908` 书写）：
+参考 ITS（`boot.its` 为完整可用示例，`/incbin/` 是裸文件名，搜索目录由 mkimage 的
+`-D -i` 提供，见 [README_BUILD.md](README_BUILD.md)）：
 
 ```dts
 /dts-v1/;
@@ -66,14 +61,7 @@ e906 在 `boot_c908()` 里用 libfdt 解析 flash **0x20000（128 KiB）** 处�
 > 上面是精简版；完整示例 `boot.its` 还包含每个 image 的 `hash-1` 和
 > `conf-1` 的 `signature-1`（见下方“ITB 签名”）。
 
-生成并烧录：
-
-```bash
-# -E：数据放在 FIT 结构外，metadata ~2KB，e906 直接读进 SRAM 解析（不要加 -B）
-mkimage -f boot.its -E boot.itb
-# boot.itb 由外部烧录器/JTAG 写入 flash 0x20000
-# 本机 mkimage 路径：/home/wsl/c908/u-boot/tools/mkimage
-```
+生成与烧录命令见 [README_BUILD.md](README_BUILD.md)；产物由外部烧录器/JTAG 写入 flash 0x20000。
 
 ITB 必须用 `-E` 生成：e906 只把 FIT 元数据读进 SRAM，不带 `-E` 的内联数据
 ITB 元数据约 630KB，超过 SRAM 缓冲会直接报错拒绝。Linux `Image`/`busybox`
@@ -99,16 +87,7 @@ ITB 使用 FIT configuration 签名：每个 image 带 `hash-1`，`conf-1` 带
 
 两种的 FIT 结构和签名区域算法完全一致，只换 `algo` 字符串、长度和签名工具。
 
-签名命令（sha384,ecdsa384）：
-
-```bash
-mkdir -p keys
-# ECDSA 私钥：mkimage 按 <keydir>/<key-name-hint>.pem 查找（这里 key-name-hint = dev）
-openssl ecparam -name secp384r1 -genkey -noout -out keys/dev.pem
-
-mkimage -f boot.its -E -k keys -r boot.itb
-# 可选 -K <dtb>：把公钥（ecdsa,curve/x-point/y-point）写入控制 dtb
-```
+签名命令与私钥生成见 [README_BUILD.md](README_BUILD.md)。
 
 > ECDSA 私钥文件后缀是 `.pem`（RSA 才是 `.key`/`.crt`）；
 > `sha384,ecdsa384` 的公钥 x/y 各 48 字节，签名 `r||s` 共 96 字节。
