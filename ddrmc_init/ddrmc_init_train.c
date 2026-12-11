@@ -2939,7 +2939,7 @@ void ddrphy_ddr5_train_write_training(u32 train_phy,u32 fn)
 {
 // wrlvl
 u32 z;
-for (z = 0; z < 0; z++)
+for (z = 0; z < 1; z++)
 {
 	
 	// reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG6_F0_ADDR), 0, 17, 0x1<<z);//dqs_out
@@ -3245,6 +3245,7 @@ void ddrphy_train_ddr5_wr_pattern_0()
         		__raw_writel(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_STRB_STP2_0_ADDR), 0xffffffff);
         		__raw_writel(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_STRB_STP3_0_ADDR), 0xfffff0ff);
 
+	reg_bit_set(DDRMC_BIST_(PARM_DDRMC_BIST_CTRL0_ADDR), 20, 3, 0x5);//rf_bist_data_size
 
 
 	reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_CTRL1_ADDR), 20, 8, 0xF0); //rf_phy_update_cnt
@@ -3670,10 +3671,13 @@ void ddrphy_train_ddr5_wreye_UI_shift(u32 fn)
 		reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_CTRL0_ADDR), 0, 1, 0x1); //rf_train_start
 
 		wait_100ns(1);
+		DDR_DBG_PRINT("\r\n");
 		ddrphy_train_polling_done(TRAIN_WREYE_INDEX);
-		DDR_DBG_PRINT("\r\nWR Pass Result:");
+		DDR_DBG_PRINT(" WR Pass Result:");
         print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG1_F0_ADDR+fn*0x100)));
 		print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG1_F0_ADDR+fn*0x100)));
+		//ddrphy_train_ddr5_wreye(1, fn);
+		// dram_bist_test(1);
 		
 		byte0_value[ui_idx] =  reg_bit_get(DDRPHY_DQ1_(PARM_DDRPHY_DS0_TMG1_F0_ADDR+fn*0x100), 0, 11);
 		byte1_value[ui_idx] =  reg_bit_get(DDRPHY_DQ1_(PARM_DDRPHY_DS1_TMG1_F0_ADDR+fn*0x100), 0, 11);

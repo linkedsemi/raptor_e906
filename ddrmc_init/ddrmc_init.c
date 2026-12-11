@@ -748,8 +748,9 @@ void ddrphy_pll_io_set(u32 fn)
 {
 	//reg_bit_set(DDRPHY_AC0_(PARM_DDRPHY_GEN_TMG11_F0_ADDR+fn*0x100), 30, 2, 0x3); //rf_dskpll_pd_force_f0 & rf_dskpll_rst_force_f0
 	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG11_F0_ADDR+fn*0x100), 30, 2, 0x3); //rf_dskpll_pd_force_f0 & rf_dskpll_rst_force_f0
-    // PLL enable
+	// PLL enable
 	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG11_F0_ADDR+fn*0x100), 28, 2, 0x1); //enable pll en & assert rstb
+	 wait_us(100);
 	//reg_bit_set(DDRPHY_AC0_(PARM_DDRPHY_GEN_TMG11_F0_ADDR+fn*0x100), 28, 2, 0x0); //enable pll en & assert rstb
 	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG11_F0_ADDR+fn*0x100), 28, 2, 0x0); //enable pll en & assert rstb
 
