@@ -39,7 +39,7 @@
 #define  D_DDRPHY_DDR5_GEN_TMG4_1333                              0x00000FFF //DATA IE
 #define  D_DDRPHY_DDR5_GEN_TMG5_1333                              0x00000FFF //DQS  IE
 #define  D_DDRPHY_DDR5_GEN_TMG6_1333                              0x14000008 //DQS  GATE
-#define  D_DDRPHY_DDR5_GEN_TMG7_1333                              0x04100200 //RD EN
+#define  D_DDRPHY_DDR5_GEN_TMG7_1333                              0x04100080 //RD EN
 #define  D_DDRPHY_DDR5_GEN_TMG8_1333                              0x000A0FFF //RD ODT
 #define  D_DDRPHY_DDR5_GEN_TMG9_1333                              0x00305066 //IO -0
 #define D_DDRPHY_DDR5_GEN_TMG10_1333                              0x00403030 //IO -1

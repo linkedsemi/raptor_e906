@@ -2989,9 +2989,9 @@ for (z = 0; z < 1; z++)
 	// print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG6_F0_ADDR)));
 	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG6_F0_ADDR), 0,8, 0xFC);//dqs out shift sel 
     reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG6_F0_ADDR), 0,8, 0xFC);//dqs out shift sel
-	// ddrmc_mrw(0x82,  DRAM_CS_0, 0x2);
-	// ddrmc_mrw(0x11,  DRAM_CS_0, 0x3);
-	// ddrmc_mrw(0x80,  DRAM_CS_0, 0x2);
+	ddrmc_mrw(0x82,  DRAM_CS_0, 0x2);
+	ddrmc_mrw(0x11,  DRAM_CS_0, 0x3);
+	ddrmc_mrw(0x80,  DRAM_CS_0, 0x2);
 }
 
 	ddrphy_train_info_pre_set(train_phy, DRAM_CS_0);
