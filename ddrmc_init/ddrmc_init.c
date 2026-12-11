@@ -1163,9 +1163,13 @@ void ddr5_powerup_seq(u32 fn)
 	wait_us(1);
 
 		// while(1){
-	// ddrmc_mrr(DRAM_MR_0,DRAM_CS_0,&mrr_data);
-    // DDR_DBG_PRINT(" mr0 value: ");
-	// print_hex(mrr_data);
+	ddrmc_mrr(DRAM_MR_10,DRAM_CS_0,&mrr_data);
+    DDR_DBG_PRINT(" mr10 value: ");
+	print_hex(mrr_data);
+    ddrmc_mrw(0x58,DRAM_CS_ALL,0xA);
+	ddrmc_mrr(DRAM_MR_10,DRAM_CS_0,&mrr_data);
+    DDR_DBG_PRINT(" mr10 value: ");
+	print_hex(mrr_data);
 		// }
 
 	u32 i,j;
@@ -2624,7 +2628,7 @@ void sdram_init()
 	u32 i, j;
 	u32 fn;
 	// ddr init start
-	DDR_DBG_PRINT("\r\n111112: ");
+	DDR_DBG_PRINT("\r\n12111032: ");
 	DDR_DBG_PRINT("\r\nddr init start\r\n");
 	sdram_print_lockvalue();
 

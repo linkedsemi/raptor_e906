@@ -53,3 +53,4 @@ void ddrphy_ddr5_train_write_training(u32 train_phy,u32 fn);
 void ddrphy_train_ddr5_rd_pattern();
 void ddrphy_train_ddr5_rddsk(u32 train_phy);
 int ddrphy_train_ddr5_rdeye(u32 vref_scan, u32 train_phy, u32 fn);
+void ddrphy_train_ddr5_wreye_UI_shift(u32 fn);

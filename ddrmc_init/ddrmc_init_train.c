@@ -2987,11 +2987,11 @@ for (z = 0; z < 0; z++)
 
 	// print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG6_F0_ADDR)));
 	// print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG6_F0_ADDR)));
-	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG6_F0_ADDR), 0,8, 0xFF);//dqs out shift sel 
-    reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG6_F0_ADDR), 0,8, 0xFF);//dqs out shift sel
-	ddrmc_mrw(0x82,  DRAM_CS_0, 0x2);
-	ddrmc_mrw(0x11,  DRAM_CS_0, 0x3);
-	ddrmc_mrw(0x80,  DRAM_CS_0, 0x2);
+	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG6_F0_ADDR), 0,8, 0xFC);//dqs out shift sel 
+    reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG6_F0_ADDR), 0,8, 0xFC);//dqs out shift sel
+	// ddrmc_mrw(0x82,  DRAM_CS_0, 0x2);
+	// ddrmc_mrw(0x11,  DRAM_CS_0, 0x3);
+	// ddrmc_mrw(0x80,  DRAM_CS_0, 0x2);
 }
 
 	ddrphy_train_info_pre_set(train_phy, DRAM_CS_0);
@@ -2999,6 +2999,7 @@ for (z = 0; z < 0; z++)
 	ddrphy_train_ddr5_wr_pattern_0();
 	ddrphy_train_ddr5_wrdsk();
 	ddrphy_train_ddr5_wr_pattern_1();
+    ddrphy_train_ddr5_wreye_UI_shift(fn);
 	ddrphy_train_ddr5_wreye(1,fn);
 }
 
@@ -3655,6 +3656,51 @@ void ddrphy_train_ddr4_wreye(u32 vref_scan,u32 fn)
 //	//DDR_DBG_PRINT("\r\n-------------wreye training done----------------\r\n");
 //#endif
 //}
+void ddrphy_train_ddr5_wreye_UI_shift(u32 fn)
+{
+ u32 COUNT = 8,ui_idx;
+	u32 byte0_value[COUNT], byte1_value[COUNT];
+	int byte0_UI,byte1_UI;
+	ddrphy_train_en(TRAIN_WREYE_INDEX);
+	for(ui_idx = 0; ui_idx < COUNT ; ui_idx++)
+	{
+		ddrphy_train_clear();
+		reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG1_F0_ADDR+fn*0x100), 24, 3, ui_idx);
+		reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG1_F0_ADDR+fn*0x100), 24, 3, ui_idx);
+		reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_CTRL0_ADDR), 0, 1, 0x1); //rf_train_start
+
+		wait_100ns(1);
+		ddrphy_train_polling_done(TRAIN_WREYE_INDEX);
+		DDR_DBG_PRINT("\r\nWR Pass Result:");
+        print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG1_F0_ADDR+fn*0x100)));
+		print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG1_F0_ADDR+fn*0x100)));
+		
+		byte0_value[ui_idx] =  reg_bit_get(DDRPHY_DQ1_(PARM_DDRPHY_DS0_TMG1_F0_ADDR+fn*0x100), 0, 11);
+		byte1_value[ui_idx] =  reg_bit_get(DDRPHY_DQ1_(PARM_DDRPHY_DS1_TMG1_F0_ADDR+fn*0x100), 0, 11);
+		print_hex(byte0_value[ui_idx]);
+		print_hex(byte1_value[ui_idx]);
+	}
+		
+		for(ui_idx = 0;ui_idx < COUNT ; ui_idx++)
+		{
+		if ( 0x180 < byte0_value[ui_idx] && byte0_value[ui_idx] < 0x3c0 )
+		{
+			byte0_UI = ui_idx;
+			break;
+		}
+	}
+
+		for(ui_idx = 0; ui_idx < COUNT ; ui_idx++){
+		if ( 0x180 < byte0_value[ui_idx] && byte0_value[ui_idx] < 0x3c0 )
+		{
+			byte1_UI = ui_idx;
+			break;
+		}
+	}
+	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG1_F0_ADDR+fn*0x100), 24, 3, byte0_UI);
+	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG1_F0_ADDR+fn*0x100), 24, 3, byte1_UI);
+	reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_CTRL0_ADDR), 0, 1, 0x0); //rf_train_start
+}
 
 void ddrphy_train_ddr5_wreye(u32 vref_scan,u32 fn)
 {
@@ -3709,29 +3755,8 @@ void ddrphy_train_ddr5_wreye(u32 vref_scan,u32 fn)
 	wait_100ns(1);
 	ddrphy_train_en(TRAIN_WREYE_INDEX);
 	ddrphy_train_clear();
-	// for(j = 0, j < 5 , j++)
-	// {
-	// 	ddrphy_train_clear();
-	// 	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG1_F0_ADDR+fn*0x100), 24, 3, j);
-	// 	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG1_F0_ADDR+fn*0x100), 24, 3, j);
-	// 	reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_CTRL0_ADDR), 0, 1, 0x1); //rf_train_start
+   
 
-	// 	wait_100ns(1);
-	// 	ddrphy_train_polling_done(TRAIN_WREYE_INDEX);
-	// 	DDR_DBG_PRINT("\r\nWR Pass Result:");
-    //     print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG1_F0_ADDR+fn*0x100)));
-	// 	print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG1_F0_ADDR+fn*0x100)));
-		
-	// 	wreye_val0 =  reg_bit_get(DDRPHY_DQ1_(PARM_DDRPHY_DS0_TMG1_F0_ADDR+fn*0x100), 0, 11);
-	// 	wreye_val1 =  reg_bit_get(DDRPHY_DQ1_(PARM_DDRPHY_DS1_TMG1_F0_ADDR+fn*0x100), 0, 11);
-	// 	print_hex(wreye_val0);
-	// 	print_hex(wreye_val1);
-	// 	if ( 0x100 < wreye_val0 && wreye_val0 > 0x380 &&0x100 < wreye_val0 && wreye_val0 > 0x380 )
-	// 	{
-	// 		break;
-	// 	}
-	// }
-	
 
 	if(vref_scan) 
 	{
