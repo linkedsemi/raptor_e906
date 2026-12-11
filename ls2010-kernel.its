@@ -1,0 +1,72 @@
+/dts-v1/;
+
+/*
+ * LS2010 Linux kernel FIT（Image.gz + DTB + busybox initramfs）
+ *
+ * 生成（/incbin/ 按本机 SDK 路径 /home/wsl/c908 书写，换机器时改成实际路径）：
+ *   mkimage -f <此文件路径> ls2010-kernel.itb
+ *
+ * 产物由 U-Boot 读入 RAM 后 bootm，例如：
+ *   sf read c4000000 <flash-offset> <size>
+ *   bootm c4000000
+ *
+ * 注意：kernel/fdt/ramdisk 的 load 地址在下面固定，FIT 自身不要放在
+ * 0xc0200000..0xc25fa000 区间内，否则解压/搬运时会覆盖 FIT。
+ */
+
+/ {
+	description = "LS2010 EVB Linux kernel + busybox initramfs";
+	#address-cells = <1>;
+
+	images {
+		kernel-1 {
+			description = "Linux kernel";
+			data = /incbin/("arch/riscv/boot/Image.gz");
+			type = "kernel";
+			arch = "riscv";
+			os = "linux";
+			compression = "gzip";
+			/* RAM base 0xc0000000 + text_offset 0x200000 */
+			load = <0xc0200000>;
+			entry = <0xc0200000>;
+			hash-1 {
+				algo = "sha256";
+			};
+		};
+
+		fdt-1 {
+			description = "LS2010 EVB device tree";
+			data = /incbin/("arch/riscv/boot/dts/linkedsemi/evb_ls2010-linux.dtb");
+			type = "flat_dt";
+			arch = "riscv";
+			compression = "none";
+			load = <0xc1a00000>;
+			hash-1 {
+				algo = "sha256";
+			};
+		};
+
+		ramdisk-1 {
+			description = "busybox initramfs";
+			data = /incbin/("busybox.cpio");
+			type = "ramdisk";
+			arch = "riscv";
+			os = "linux";
+			compression = "none";
+			load = <0xc2000000>;
+			hash-1 {
+				algo = "sha256";
+			};
+		};
+	};
+
+	configurations {
+		default = "conf-1";
+		conf-1 {
+			description = "LS2010 EVB Linux with busybox initramfs";
+			kernel = "kernel-1";
+			fdt = "fdt-1";
+			ramdisk = "ramdisk-1";
+		};
+	};
+};
