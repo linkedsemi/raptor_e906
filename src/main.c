@@ -55,6 +55,8 @@ extern boot_media_env_t g_boot_media_env;
 /* 来自常驻 boot_ram 的 .bss，地址见 boot_ram_syms.ld */
 extern bool ali_mode;
 extern bool secure_mode;
+extern void (*ssi_read_init)(reg_axi_ssi_t *reg);
+extern void (*ssi_read_deinit)(reg_axi_ssi_t *reg);
 extern void (*ssi_read_async)(reg_axi_ssi_t *reg, uint8_t slave_select, uint32_t offset, void *data, uint16_t length_minus_1);
 
 extern void sdram_init();
@@ -527,6 +529,7 @@ void boot_c908(void)
     int loaded;
     uint32_t zsb_addr = 0;
 
+    ssi_read_init((reg_axi_ssi_t *)(uintptr_t)g_boot_media_env.reg);
     // 3. 解析 ITB（flash 0x20000），验 configuration 签名，再把
     //    opensbi/u-boot.dtb/zsb/u-boot-nodtb 搬到各自 load 地址；
     //    搬运过程中计算 SM3/SHA-384 并与各 image 的 hash-N 比对。
@@ -538,6 +541,8 @@ void boot_c908(void)
         printk("itb load/verify failed (%d), c908 not released\n", loaded);
         return;
     }
+    ssi_read_deinit((reg_axi_ssi_t *)(uintptr_t)g_boot_media_env.reg);
+
     printk("itb: %d images loaded, zsb 0x%x\n", loaded, zsb_addr);
 
     // 释放复位前写 zsb 的 boot_flag：setup_boot_flag() 据此打开
