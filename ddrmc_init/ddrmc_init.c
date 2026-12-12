@@ -169,7 +169,7 @@ void ddrphy_dll_cnt_print()
 	print_hex(__raw_readl(DDRPHY_AC0_(PARM_DDRPHY_GEN_TMG0_F0_ADDR)));
 	DDR_DBG_PRINT("\r\nio 1: ");
 	print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG9_F0_ADDR)));
-
+	
 }
 
 
@@ -1160,14 +1160,15 @@ void ddr5_powerup_seq(u32 fn)
 	ddrmc_mrw(0x0,DRAM_CS_ALL,0x28);
 	ddrmc_mrw(0x0,DRAM_CS_ALL,0x32);
 	//ddrmc_mrw(0x6,DRAM_CS_ALL,26);
-	//ddrmc_mrw(0x10,DRAM_CS_ALL,4);// perbank mode
+	//ddrmc_mrw(0x10,DRAM_CS_ALL,4);// perbank mode	
+	//ddrmc_mrw(0x18,DRAM_CS_ALL,34);//rtt_park, rtt_wr
 	wait_us(1);
 
 		// while(1){
 	ddrmc_mrr(DRAM_MR_10,DRAM_CS_0,&mrr_data);
     DDR_DBG_PRINT(" mr10 value: ");
 	print_hex(mrr_data);
-    ddrmc_mrw(0x58,DRAM_CS_ALL,0xA);
+    ddrmc_mrw(0x58,DRAM_CS_ALL,0xA); //dq vref
 	ddrmc_mrr(DRAM_MR_10,DRAM_CS_0,&mrr_data);
     DDR_DBG_PRINT(" mr10 value: ");
 	print_hex(mrr_data);
@@ -2582,11 +2583,13 @@ int dram_bist_test(u32 start)
 #elif bist_test_type==2
 	// read only
 	//DDR_DBG_PRINT("BIST_READ SIPI_DATA_PATTERN");
-	bist_init(BIST_WRITE, SIPI_DATA_PATTERN, 5, size, bist_addr);
+	bist_init(BIST_ALLWRC, SIPI_DATA_PATTERN, 5, size, bist_addr);
 	reg_bit_set(DDRMC_BIST_(PARM_DDRMC_BIST_CTRL0_ADDR), 3, 1, 0x0);
 	bist_test();
 	bist_init(BIST_READ, SIPI_DATA_PATTERN, 5, size, bist_addr);
-	reg_bit_set(DDRMC_BIST_(PARM_DDRMC_BIST_CTRL0_ADDR), 3, 1, 0x1);
+	reg_bit_set(DDRMC_BIST_(PARM_DDRMC_BIST_CTRL0_ADDR), 3, 1, 0x0);
+	bist_test();
+
 
 #endif
 	ret = bist_test();
@@ -2654,6 +2657,7 @@ void sdram_init()
 	//training flow
 	ddrphy_fifo_reset();
 	__raw_writel(DDRMC_BIST_(PARM_DDRMC_BIST_DATA0_ADDR), 0x1);
+	
 	ddrmc_train_seq(fn);
 	ddrphy_fifo_reset();
 
