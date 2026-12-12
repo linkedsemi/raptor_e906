@@ -11,7 +11,6 @@ $ ls build
 $ ls src
     busybox
     linux
-    LS_SDK
     opensbi
     raptor_e906
     u-boot
@@ -114,6 +113,49 @@ cd src/busybox
 make O=../../build/busybox clean
 make O=../../build/busybox ARCH=riscv CROSS_COMPILE=riscv64-unknown-linux-gnu- -j$(nproc)
 make O=../../build/busybox ARCH=riscv CROSS_COMPILE=riscv64-unknown-linux-gnu- CONFIG_PREFIX=_install install
+```
+### busybox initramfs
+```
+cd build/busybox/_install
+mkdir -p dev proc sys
+
+cat > init <<'EOF'
+#!/bin/sh
+mount -t devtmpfs devtmpfs /dev
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+exec 0</dev/console 1>/dev/console 2>&1
+exec /bin/sh
+EOF
+chmod 755 init
+
+cd ../../..
+mkdir -p build/itb
+fakeroot -- bash -c '
+cd build/busybox/_install
+rm -f dev/console
+mknod dev/console c 5 1
+find . -print0 | sort -z | cpio --null -o -H newc --owner=0:0 --reproducible | xz -6 --check=crc32 -T0 -c > ../../itb/busybox-initramfs.cpio.xz
+'
+
+./build/u-boot/tools/mkimage -A riscv -O linux -T ramdisk -C none \
+  -n ls2010-busybox-initramfs \
+  -d build/itb/busybox-initramfs.cpio.xz \
+  build/itb/busybox-initramfs.cpio.xz.u-boot
+
+./build/u-boot/tools/mkimage -l build/itb/busybox-initramfs.cpio.xz.u-boot
+xxd -s 7 -l 1 -p build/itb/busybox-initramfs.cpio.xz
+xz -dc build/itb/busybox-initramfs.cpio.xz | cpio -tv | grep dev/console
+```
+### boot linux.bin (gzip)
+```
+gzip -9 -k -c build/linux/arch/riscv/boot/Image > build/linux.bin
+```
+```
+setenv kernel_comp_addr_r 0x120000000
+setenv kernel_comp_size 0x900000
+setenv initrd_high 0xffffffffffffffff
+booti 0xc0200000 0x100000000 0x108000000
 ```
 
 ### mkimage boot.itb
