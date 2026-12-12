@@ -169,7 +169,7 @@ void ddrphy_dll_cnt_print()
 	print_hex(__raw_readl(DDRPHY_AC0_(PARM_DDRPHY_GEN_TMG0_F0_ADDR)));
 	DDR_DBG_PRINT("\r\nio 1: ");
 	print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG9_F0_ADDR)));
-
+	
 }
 
 

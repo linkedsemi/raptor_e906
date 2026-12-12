@@ -3,9 +3,9 @@
 //{{{
 #define     D_DDRMC_DDR5_TMG0_1333        0x26EA0009  //t_rp             t_rpab                        
 #define     D_DDRMC_DDR5_TMG1_1333        0x040B2409  //t_rtp    t_mrd   t_wr       t_rcd              
-#define     D_DDRMC_DDR5_TMG2_1333        0x03450608  //t_rtw            t_cke      t_xp               
+#define     D_DDRMC_DDR5_TMG2_1333        0x034f0608  //t_rtw            t_cke      t_xp               
 #define     D_DDRMC_DDR5_TMG3_1333        0x03010000  //t_wtw    t_rtr   t_wtw_cs   t_rtr_cs           
-#define     D_DDRMC_DDR5_TMG4_1333        0x00160304  //t_wtr_cs t_wtr   t_rrd      t_ccd              
+#define     D_DDRMC_DDR5_TMG4_1333        0x001f0304  //t_wtr_cs t_wtr   t_rrd      t_ccd              
 #define     D_DDRMC_DDR5_TMG5_1333        0x39D70204  //t_wtr_l          t_rrd_l    t_ccd_l            
 //    `ifdef D_DDR_X8
 #define     D_DDRMC_DDR5_TMG6_1333        0x440000EA  //t_rfcpb   rfcsb       t_rfc                         

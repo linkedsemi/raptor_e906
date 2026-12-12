@@ -2937,13 +2937,12 @@ void ddrphy_ddr4_train_write_training(u32 train_phy,u32 fn)
 
 void ddrphy_ddr5_train_write_training(u32 train_phy,u32 fn)
 {
-// wrlvl
+DDR_DBG_PRINT("\r\n-------------ext wrlvl training start---------------\r\n");
 u32 z;
-for (z = 0; z < 1; z++)
+for (z = 2; z < 3; z++) //***********ext wrlvl *************
 {
-	
-	// reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG6_F0_ADDR), 0, 17, 0x1<<z);//dqs_out
-	// reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG6_F0_ADDR), 0, 17, 0x1<<z);//dqs_out
+	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG6_F0_ADDR), 0, 17, 0x1<<z);//dqs_out
+	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG6_F0_ADDR), 0, 17, 0x1<<z);//dqs_out
 
     reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_CTRL0_ADDR), 24, 8, 0x03);//rf_train_byte_en
 	reg_bit_set(DDRMC_BIST_(PARM_DDRMC_BIST_CTRL0_ADDR), 4, 2, 0x0);//all write
@@ -2954,8 +2953,8 @@ for (z = 0; z < 1; z++)
     reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_CFG3_ADDR), 0, 9, 0x1ff);//iomux sel data
     reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_CFG3_ADDR), 16,9, 0x1ff);//iomux sel  data ie
     reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_CFG3_ADDR), 16,9, 0x1ff);//iomux sel  data ie
-    reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG6_F0_ADDR), 0,8, 0x4);//dqs out shift sel 
-    reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG6_F0_ADDR), 0,8, 0x4);//dqs out shift sel
+    // reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG6_F0_ADDR), 0,8, 0x4);//dqs out shift sel 
+    // reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG6_F0_ADDR), 0,8, 0x4);//dqs out shift sel
     reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG3_F0_ADDR), 15,1, 0x1);//dqs shift sel
 	reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_TMG0_ADDR), 24, 8, 0x20); //wrlvl cd
 	reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_CTRL0_ADDR), 2, 1, 0x1); //rf_train enable
@@ -2964,18 +2963,19 @@ for (z = 0; z < 1; z++)
 	ddrmc_mrw(0x2,  DRAM_CS_0, 0x2);
 	reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_CTRL0_ADDR), 0, 1, 0x1); //rf_train_start
 	wait_100ns(1);
+	DDR_DBG_PRINT("\r\n"); 
 	ddrphy_train_polling_done(TRAIN_WRLVL_INDEX);
 	wait_100ns(1);
 	ddrmc_mrw(0x0,  DRAM_CS_0, 0x2);
 	ddrmc_mrw(0x20,  DRAM_CS_0, 0x5);
 	reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_CTRL0_ADDR), 0, 1, 0x0); //rf_train_start
-	DDR_DBG_PRINT("\r\nddr5_wrlvl_training: "); 
+	DDR_DBG_PRINT(" dqs_out: "); 
+	print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG6_F0_ADDR)));
+	DDR_DBG_PRINT(" ddr5_wrlvl_training: "); 
 	print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG5_F0_ADDR)));
 	print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG5_F0_ADDR)));
 	ddrphy_train_clear();
-	
-	//***********Start WR Training *************
-    //Set wr dq training pattern
+
     // reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG9_F0_ADDR), 15, 2, 0x3);//rf_dqs_rpull
     reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_CFG3_ADDR), 0, 9, 0x0);//iomux sel data
     reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_CFG3_ADDR), 0, 9, 0x0);//iomux sel data
@@ -2987,19 +2987,33 @@ for (z = 0; z < 1; z++)
 
 	// print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG6_F0_ADDR)));
 	// print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG6_F0_ADDR)));
-	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG6_F0_ADDR), 0,8, 0xFC);//dqs out shift sel 
-    reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG6_F0_ADDR), 0,8, 0xFC);//dqs out shift sel
-	ddrmc_mrw(0x82,  DRAM_CS_0, 0x2);
-	ddrmc_mrw(0x11,  DRAM_CS_0, 0x3);
-	ddrmc_mrw(0x80,  DRAM_CS_0, 0x2);
-}
+	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG6_F0_ADDR), 0,17, 0x18);//dqs out shift sel 
+    reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG6_F0_ADDR), 0,17, 0x18);//dqs out shift sel
 
+	// ddrmc_mrw(0x82,  DRAM_CS_0, 0x2);
+	// ddrmc_mrw(0x11,  DRAM_CS_0, 0x3);    
+	// ddrmc_mrw(0x80,  DRAM_CS_0, 0x2);
+}
+	DDR_DBG_PRINT("\r\ndqs_out: ");
+	print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG6_F0_ADDR)));//dqs out
+  	print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG6_F0_ADDR)));//dqs out
+
+
+	//***********int wrlvl *************
+	ddrmc_mrw(0x82,  DRAM_CS_0, 0x2);
+	ddrmc_mrw(0x11,  DRAM_CS_0, 0x3);    
+	ddrmc_mrw(0x80,  DRAM_CS_0, 0x2);
+
+		
+	//***********Start WR Training *************
+    //Set wr dq training pattern
 	ddrphy_train_info_pre_set(train_phy, DRAM_CS_0);
 	reg_bit_set(DDRMC_BIST_(PARM_DDRMC_BIST_CTRL0_ADDR), 20,3, 0x5);//burst size
-	ddrphy_train_ddr5_wr_pattern_0();
-	ddrphy_train_ddr5_wrdsk();
+	// ddrphy_train_ddr5_wr_pattern_0();
+	// ddrphy_train_ddr5_wrdsk();
 	ddrphy_train_ddr5_wr_pattern_1();
     ddrphy_train_ddr5_wreye_UI_shift(fn);
+	ddrphy_train_ddr5_wrdsk();
 	ddrphy_train_ddr5_wreye(1,fn);
 }
 
@@ -3659,10 +3673,20 @@ void ddrphy_train_ddr4_wreye(u32 vref_scan,u32 fn)
 //}
 void ddrphy_train_ddr5_wreye_UI_shift(u32 fn)
 {
- u32 COUNT = 8,ui_idx;
+	DDR_DBG_PRINT("\r\n-------------wreye ui shift training start---------------\r\n");
+    u32 COUNT = 8,int_wrlvl_cnt = 3 ,internal_idx,ui_idx;
 	u32 byte0_value[COUNT], byte1_value[COUNT];
 	int byte0_UI,byte1_UI;
 	ddrphy_train_en(TRAIN_WREYE_INDEX);
+
+	// for(internal_idx = 0; internal_idx < int_wrlvl_cnt; internal_idx++){
+	// ddrmc_mrw(0x82,  DRAM_CS_0, 0x2);
+	// ddrmc_mrw(internal_idx * 16 + internal_idx,  DRAM_CS_0, 0x3);
+	// ddrmc_mrw(0x80,  DRAM_CS_0, 0x2);
+	// DDR_DBG_PRINT("\r\nint_wrlvl_value: ");
+	// print_hex(internal_idx * 16 + internal_idx);
+
+
 	for(ui_idx = 0; ui_idx < COUNT ; ui_idx++)
 	{
 		ddrphy_train_clear();

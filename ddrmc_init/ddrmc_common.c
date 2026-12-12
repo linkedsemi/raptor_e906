@@ -37,7 +37,7 @@ void wait_us(u32 us)
 	volatile u32 j = 0;
 	volatile u32 reg = 0;
 	for (i = 0; i < us; i++) {
-		for (j = 0; j < 140; j++) //calculate according to freq
+		for (j = 0; j < 14; j++) //calculate according to freq
 			reg = REG32(DDR_STATUS);
 	}
 }
