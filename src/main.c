@@ -633,7 +633,6 @@ int main(void)
     //2. 初始化和训练
     printk("step2 ddr init\n");
     sdram_init();
-    // fpga_ddr_init();
 
     token = 1;
     k_msgq_put(&rst_notify_msgq, &token, K_NO_WAIT);

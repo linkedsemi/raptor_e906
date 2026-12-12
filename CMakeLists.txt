@@ -8,6 +8,7 @@ project(c908_boot)
 # 超出 e906 SRAM，由外部烧录器/JTAG 直接写入 flash 0x20000。
 target_sources(app PRIVATE
   src/main.c
+  src/pcie.c
   ddrmc_init/ddrmc_init.c
   ddrmc_init/ddrmc_init_train.c
   ddrmc_init/ddrmc_common.c
