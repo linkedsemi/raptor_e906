@@ -22,6 +22,7 @@
 #include "pcie.h"
 #include "usb.h"
 #include "main_msg.h"
+#include "emmc_init.h"
 
 /* reg_ana_periph_sys.h 未提供 CFG 指针宏，与 pll_demo.c 保持一致本地定义 */
 #ifndef ANA_PERIPH_SYS_CFG
@@ -669,6 +670,7 @@ int main(void)
     struct main_msg msg = {
         .type = MAIN_MSG_RST_C908,
     };
+    int emmc_rc;
     HAL_IWDG_DeInit(IWDT0);
 
     c908_rst_irq_config();
@@ -695,6 +697,12 @@ int main(void)
     //2. 初始化和训练
     printk("step2 ddr init\n");
     sdram_init();
+
+    printk("step2b emmc preinit\n");
+    emmc_rc = emmc_preinit();
+    if (emmc_rc != 0) {
+        printk("step2b emmc preinit failed (%d), eMMC will not enumerate\n", emmc_rc);
+    }
 
     (void)k_msgq_put(&main_msgq, &msg, K_NO_WAIT);
     while (1) {

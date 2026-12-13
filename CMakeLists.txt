@@ -15,6 +15,7 @@ target_sources(app PRIVATE
   ddrmc_init/ddrmc_common.c
   ddrmc_init/ddrmc_ddr4_tmg_cfg.c
   src/sha384.c
+  peripheral/emmc_init.c
 )
 
 # libfdt：从 U-Boot scripts/dtc/libfdt 裁剪出的只读解析部分（FIT/ITB 解析用）。
@@ -37,6 +38,7 @@ target_include_directories(app PRIVATE
   ddrmc_init
   libfdt
   uboot_fit
+  peripheral
 )
 
 # boot_ram 常驻区（0x500000）提供的 flash 读函数：绝对地址在 ld 片段里指定
