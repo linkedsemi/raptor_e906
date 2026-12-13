@@ -92,3 +92,40 @@
         mbox = <&mbox_mmbi>;
     };
 };
+
+/ {
+    /*
+     * Example PCI endpoint function on PCIe0 function 0.  The host sees
+     * BAR0 and the E906 sees the accesses at phys-addr.  Replace the IDs
+     * and the local address with the values required by the peer.
+     */
+    pcie_epf0: pci-epf {
+        compatible = "zephyr,pci-epf";
+        epc = <&pcie0_ep>;
+        function = <0>;
+        vendor-id = <0x1234>;
+        device-id = <0x0001>;
+        revision = <0x01>;
+        prog-if = <0x00>;
+        subclass = <0x00>;
+        base-class = <0xff>;
+        cache-line-size = <0x10>;
+        subsystem-vendor-id = <0x1234>;
+        subsystem-id = <0x0001>;
+        interrupt-pin = <1>;
+
+        bar0 {
+            bar = <0>;
+            size = <0x10000>;
+            flags = <0>;
+            phys-addr = <0xC1000000>;
+        };
+
+        /* Expansion ROM BAR: bar number 6 maps the ROM image at phys-addr. */
+        rom-bar {
+            bar = <6>;
+            size = <0x100000>;
+            phys-addr = <0xC1100000>;
+        };
+    };
+};
