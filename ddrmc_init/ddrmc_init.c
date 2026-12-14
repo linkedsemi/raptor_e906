@@ -470,23 +470,23 @@ void ddrphy_pinmux_set()
 void ddrmc_soft_reset()
 {
 	//ddrmc soft reset
-	//reg_bit_set(SOC_SOFT_RST_CTRL, 2, 1,0x1);//ddrmc_soft_rst
+	reg_bit_set(0x60500084, 2, 1,0x1);//ddrmc_soft_rst
 }
 
 void ddrmc_soft_release()
 {
-	//reg_bit_set(SOC_SOFT_RST_CTRL, 2, 1,0x0);//ddrmc_soft_rst
+	reg_bit_set(0x60500084, 2, 1,0x0);//ddrmc_soft_rst
 }
 
 void ddrphy_soft_reset()
 {
 	//ddrphy soft reset
-	//reg_bit_set(SOC_SOFT_RST_CTRL, 0, 1,0x1);//ddrphy_soft_rst
+	reg_bit_set(0x60500084, 1, 1,0x1);//ddrphy_soft_rst
 }
 
 void ddrphy_soft_release()
 {
-	//reg_bit_set(SOC_SOFT_RST_CTRL, 0, 1,0x0);//ddrphy_soft_rst
+	reg_bit_set(0x60500084, 1, 1,0x0);//ddrphy_soft_rst
 }
 
 void ddrphy_fifo_reset()
@@ -904,8 +904,8 @@ void ddrphy_master_dll_lock(u32 fn)
 	//__raw_writel(DDRPHY_AC0_(PARM_DDRPHY_DS0_TMG0_F0_ADDR+fn*0x100), 0x00371113);//cfg_dll_ecc
 	__raw_writel(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG0_F0_ADDR+fn*0x100), 0x00371113);//cfg_dll_ds0
 	__raw_writel(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG0_F0_ADDR+fn*0x100), 0x00371113);//cfg_dll_ds1
-	__raw_writel(DDRPHY_DQ0_(PARM_DDRPHY_DS2_TMG0_F0_ADDR+fn*0x100), 0x00371113);//cfg_dll_ds2
-	__raw_writel(DDRPHY_DQ0_(PARM_DDRPHY_DS3_TMG0_F0_ADDR+fn*0x100), 0x00371113);//cfg_dll_ds3
+	// __raw_writel(DDRPHY_DQ0_(PARM_DDRPHY_DS2_TMG0_F0_ADDR+fn*0x100), 0x00371113);//cfg_dll_ds2
+	// __raw_writel(DDRPHY_DQ0_(PARM_DDRPHY_DS3_TMG0_F0_ADDR+fn*0x100), 0x00371113);//cfg_dll_ds3
 
 	//wait_us(200);  tbd
 	wait_us(2);
@@ -2382,7 +2382,7 @@ void dram_info_detect()
 //	DDR_DBG_PRINT("\r\nddr_freq end\r\n");
 }
 
-void bist_init(u32 write_or_read, u32 data_pattern_mode, u32 bist_data_mode, u32 bist_size, u32 bist_src)
+void bist_init(u32 write_or_read, u32 data_pattern_mode, u32 bist_size, u32 bist_bl, u32 bist_trans_num, u32 bist_src)
 {
 	u32 i = 0;
 
@@ -2394,9 +2394,9 @@ void bist_init(u32 write_or_read, u32 data_pattern_mode, u32 bist_data_mode, u32
 	//bist_data_pattern_mode, 2'b00:user data pattern, 2'b01:sipi data pattern, 2'b10:lfsr data pattern
 	reg_bit_set(DDRMC_BIST_(PARM_DDRMC_BIST_CTRL0_ADDR), 8, 2, data_pattern_mode);
 	//bist_burst_length
-	reg_bit_set(DDRMC_BIST_(PARM_DDRMC_BIST_CTRL0_ADDR), 12, 4,0x7);
+	reg_bit_set(DDRMC_BIST_(PARM_DDRMC_BIST_CTRL0_ADDR), 12, 4,bist_bl);
 	//bist_data_size, 3'b000:byte, 3'b001:half word, 3'b010:word, 3'b011:two words, 3'b100:four words, 3'b101:eight words
-	reg_bit_set(DDRMC_BIST_(PARM_DDRMC_BIST_CTRL0_ADDR), 20, 3, bist_data_mode);
+	reg_bit_set(DDRMC_BIST_(PARM_DDRMC_BIST_CTRL0_ADDR), 20, 3, bist_size);
 	//bist_write_outstanding_en/bist_read_outstanding_en
 	if(write_or_read == 3) {
 		reg_bit_set(DDRMC_BIST_(PARM_DDRMC_BIST_CTRL0_ADDR), 24, 2, 0x0);
@@ -2415,7 +2415,7 @@ void bist_init(u32 write_or_read, u32 data_pattern_mode, u32 bist_data_mode, u32
 	    reg_bit_set(DDRMC_BIST_(PARM_DDRMC_BIST_CTRL0_ADDR), 28, 2, 0);
     }
 	//bist_trans_num
-	__raw_writel(DDRMC_BIST_(PARM_DDRMC_BIST_CTRL2_ADDR), bist_size);
+	__raw_writel(DDRMC_BIST_(PARM_DDRMC_BIST_CTRL2_ADDR), bist_trans_num);
 	//bist_start_addr
 	__raw_writel(DDRMC_BIST_(PARM_DDRMC_BIST_CTRL3_ADDR), bist_src);
 	switch(data_pattern_mode)
@@ -2525,19 +2525,19 @@ void ddrphy_ca_deskew_pre_set()
 	__raw_writel(DDRPHY_AC0_(PARM_DDRPHY_AC_CFG14_ADDR), 0x00000000);//cs1  cs0  ca13 ca12
 }
 
-int dram_bist_test(u32 start)
+int dram_bist_test(u32 start, u32 size, u32 bl)
 {
 	//bist clear
 	//dram_info.cs0_size = 0x10;
 	//dram_info.cs1_size = 0x10;
 	//u32 bist_addr = dram_info.cs0_size; //dram_info.cs1_size};
 	u32 bist_addr = 0x0; //dram_info.cs1_size};
-	u32 size;
+	u32 trans_num;
 	u32 bist_result = 0;
 	int ret = 0;
-//	size = 0xfffffe;//512x16 all memory space
-//	size = 0x7ffffe;//256x16 all memory space
-	size = 0x7ffffe;
+//	trans_num = 0xfffffe;//512x16 all memory space
+//	trans_num = 0x7ffffe;//256x16 all memory space
+	trans_num = 0xfffe;
    // if (start == 1) {
 //	     bist_addr = 0x20000000; //dram_info.cs1_size};
     //    }
@@ -2550,27 +2550,27 @@ int dram_bist_test(u32 start)
 
 	if(start % 6==0) {
 		DDR_DBG_PRINT("BIST_ALLWRC USER_DATA_PATTERN");
-	    bist_init(BIST_ALLWRC, USER_DATA_PATTERN, 5, size, bist_addr);
+	    bist_init(BIST_ALLWRC, USER_DATA_PATTERN, size, bl, trans_num, bist_addr);
 	}
 	else if(start % 6==1) {
 		DDR_DBG_PRINT("BIST_ALLWRC SIPI_DATA_PATTERN");
-	    bist_init(BIST_ALLWRC, SIPI_DATA_PATTERN, 5, size, bist_addr);
+	    bist_init(BIST_ALLWRC, SIPI_DATA_PATTERN, size, bl, trans_num, bist_addr);
 	}
 	else if(start % 6==2) {
 		DDR_DBG_PRINT("BIST_ALLWRC LFSR_DATA_PATTERN");
-	    bist_init(BIST_ALLWRC, LFSR_DATA_PATTERN, 5, size, bist_addr);
+	    bist_init(BIST_ALLWRC, LFSR_DATA_PATTERN, size, bl, trans_num, bist_addr);
 	}
 	else if(start % 6==3) {
 		DDR_DBG_PRINT("BIST_ONEWRC USER_DATA_PATTERN");
-	    bist_init(BIST_ONEWRC, USER_DATA_PATTERN, 5, size, bist_addr);
+	    bist_init(BIST_ONEWRC, USER_DATA_PATTERN, size, bl, trans_num, bist_addr);
 	}
 	else if(start % 6==4) {
 		DDR_DBG_PRINT("BIST_ONEWRC SIPI_DATA_PATTERN");
-	    bist_init(BIST_ONEWRC, SIPI_DATA_PATTERN, 5, size, bist_addr);
+	    bist_init(BIST_ONEWRC, SIPI_DATA_PATTERN, size, bl, trans_num, bist_addr);
 	}
 	else if(start % 6==5) {
 		DDR_DBG_PRINT("BIST_ONEWRC LFSR_DATA_PATTERN");
-	    bist_init(BIST_ONEWRC, LFSR_DATA_PATTERN, 5, size, bist_addr);
+	    bist_init(BIST_ONEWRC, LFSR_DATA_PATTERN, size, bl, trans_num, bist_addr);
 	}
 #elif bist_test_type==1
 //bist read or write only
@@ -2663,7 +2663,7 @@ void sdram_init()
 
 	ddrmc_auto_refresh_open(fn);
     DDR_DBG_PRINT("\r\nddrmc_auto_refresh_open over\r\n");
-	ddrphy_fifo_reset();
+	// ddrphy_fifo_reset();
 	DDR_DBG_PRINT("\r\nddr init end\r\n");
 
 	ddrphy_dll_cnt_print();
@@ -2701,13 +2701,23 @@ void sdram_init()
 	/***memtest***/
 	//dram_mem_test(0x80000000,0xc0000000);
 	DDR_DBG_PRINT("\r\ndram_bist_test start\r\n");
+	u32 bl_code,bl, size;
+	// while(1){
+	for(size=0;size<6;size++){
+		for(bl_code=0;bl_code<4;bl_code++){
+			bl=(1<<bl_code)-1;
+			DDR_DBG_PRINT("\r\nbist_size_bl: ");
+			print_hex(size);
+			print_hex(bl);			
 	for (i = 0; i < 6; i++) {
 		DDR_DBG_PRINT("\r\nloop:");
 		print_dec(i);
-		dram_bist_test(i);
+		dram_bist_test(i,size,bl);
 		// print_hex(__raw_readl(DDRMC_BIST_(PARM_DDRMC_BIST_CTRL0_ADDR)));
 //		//print_hex(__raw_readl(DDRMC_0_(PARM_DDRMC_CFG32_ADDR)));//mrr, temp sensor
 	}
+// }
+	}}
 	DDR_DBG_PRINT("\r\ndram_bist_test over\r\n");
 #endif
 

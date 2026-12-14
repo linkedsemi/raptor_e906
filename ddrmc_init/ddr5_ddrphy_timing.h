@@ -14,12 +14,12 @@
 #define  D_DDRPHY_DDR5_DS0_TMG2_1333                              0x00008000 //DS0-CLKWR DIFF DL
 #define  D_DDRPHY_DDR5_DS0_TMG3_1333                              0x00008080 //DS0-DQSPOS DL
 #define  D_DDRPHY_DDR5_DS0_TMG4_1333                              0x00008080 //DS0-DQSNEG DL
-#define  D_DDRPHY_DDR5_DS0_TMG5_1333                              0x00008100 //DS0-WRLVL DL
+#define  D_DDRPHY_DDR5_DS0_TMG5_1333                              0x00008000 //DS0-WRLVL DL
 #define  D_DDRPHY_DDR5_DS1_TMG1_1333                              0x00008080 //DS1-CLKWR DL
 #define  D_DDRPHY_DDR5_DS1_TMG2_1333                              0x00008000 //DS1-CLKWR DIFF DL
 #define  D_DDRPHY_DDR5_DS1_TMG3_1333                              0x00008080 //DS1-DQSPOS DL
 #define  D_DDRPHY_DDR5_DS1_TMG4_1333                              0x00008080 //DS1-DQSNEG DL
-#define  D_DDRPHY_DDR5_DS1_TMG5_1333                              0x00008100 //DS1-WRLVL DL
+#define  D_DDRPHY_DDR5_DS1_TMG5_1333                              0x00008000 //DS1-WRLVL DL
 #define  D_DDRPHY_DDR5_DS2_TMG1_1333                              0x00008080 //DS2-CLKWR DL
 #define  D_DDRPHY_DDR5_DS2_TMG2_1333                              0x00008000 //DS2-CLKWR DIFF DL
 #define  D_DDRPHY_DDR5_DS2_TMG3_1333                              0x00008080 //DS2-DQSPOS DL
@@ -38,13 +38,13 @@
 #define  D_DDRPHY_DDR5_DS3_TMG6_1333                              0x000000FF //DQS  OUT
 #define  D_DDRPHY_DDR5_GEN_TMG4_1333                              0x00000FFF //DATA IE
 #define  D_DDRPHY_DDR5_GEN_TMG5_1333                              0x00000FFF //DQS  IE
-#define  D_DDRPHY_DDR5_GEN_TMG6_1333                              0x14000008 //DQS  GATE
+#define  D_DDRPHY_DDR5_GEN_TMG6_1333                              0x14000010 //DQS  GATE
 #define  D_DDRPHY_DDR5_GEN_TMG7_1333                              0x04100100 //RD EN
-#define  D_DDRPHY_DDR5_GEN_TMG8_1333                              0x000A0FFF //RD ODT
-#define  D_DDRPHY_DDR5_GEN_TMG9_1333                              0x00303066 //IO -0
+#define  D_DDRPHY_DDR5_GEN_TMG8_1333                              0x00020FFF //RD ODT
+#define  D_DDRPHY_DDR5_GEN_TMG9_1333                              0x00103066 //IO -0
 #define D_DDRPHY_DDR5_GEN_TMG10_1333                              0x00403030 //IO -1
-#define D_DDRPHY_DDR5_GEN_TMG11_1333                              0x31661426//PLL-0       0xc1661426     海力士D-3   0xC1651426
-#define D_DDRPHY_DDR5_GEN_TMG12_1333                              0xF8000a00//PLL-1       0xF8000a00     海力士D-3   0xC7000A00
+#define D_DDRPHY_DDR5_GEN_TMG11_1333                              0x316E0406//PLL-0       0xc1661426     海力士D-3   0xC1651426
+#define D_DDRPHY_DDR5_GEN_TMG12_1333                              0xF0000D00//PLL-1       0xF8000a00     海力士D-3   0xC7000A00
 #define D_DDRPHY_DDR5_GEN_TMG13_1333                              0x00190002 //MISC
 //}}}
 

@@ -662,7 +662,7 @@ enum BIST_MODE
 
 void ddrphy_fifo_reset();
 void soc_dfs_go(u32 fn);
-int dram_bist_test(u32 start);
+int dram_bist_test(u32 start,u32 size, u32 bl);
 void ddrmc_mrw(DRAM_MR_TYPE_E mr_num, DRAM_CS_TYPE_E cs_num, u32 mr_data);
 int loopback_test();
 
