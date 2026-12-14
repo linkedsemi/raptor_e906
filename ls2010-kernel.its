@@ -6,12 +6,14 @@
  * 生成（/incbin/ 按本机 SDK 路径 /home/wsl/c908 书写，换机器时改成实际路径）：
  *   mkimage -f <此文件路径> ls2010-kernel.itb
  *
- * 产物由 U-Boot 读入 RAM 后 bootm，例如：
- *   sf read c4000000 <flash-offset> <size>
- *   bootm c4000000
+ * 产物由 U-Boot 读入 RAM 后 bootm，例如（c0200000 位于 vga0 帧缓冲区，
+ * 只在 bootm 期间临时使用）：
+ *   sf read c0200000 <flash-offset> <size>
+ *   bootm c0200000
  *
  * 注意：kernel/fdt/ramdisk 的 load 地址在下面固定，FIT 自身不要放在
- * 0xc0200000..0xc25fa000 区间内，否则解压/搬运时会覆盖 FIT。
+ * 0xc4300000..0xc66fa000 区间内，否则解压/搬运时会覆盖 FIT。
+ * 0xc4000000..0xc4010000 是 GOP option ROM（gop0），同样不能覆盖。
  */
 
 / {
@@ -26,9 +28,9 @@
 			arch = "riscv";
 			os = "linux";
 			compression = "gzip";
-			/* RAM base 0xc0000000 + text_offset 0x200000 */
-			load = <0xc0200000>;
-			entry = <0xc0200000>;
+			/* OpenSBI（0xc4100000）之后 2MB */
+			load = <0xc4300000>;
+			entry = <0xc4300000>;
 			hash-1 {
 				algo = "sha256";
 			};
@@ -40,7 +42,7 @@
 			type = "flat_dt";
 			arch = "riscv";
 			compression = "none";
-			load = <0xc1a00000>;
+			load = <0xc5b00000>;
 			hash-1 {
 				algo = "sha256";
 			};
@@ -53,7 +55,7 @@
 			arch = "riscv";
 			os = "linux";
 			compression = "none";
-			load = <0xc2000000>;
+			load = <0xc6100000>;
 			hash-1 {
 				algo = "sha256";
 			};
