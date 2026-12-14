@@ -17,21 +17,29 @@
 #include "fit_verify.h"
 #include "core_rv32.h"
 #include "reg_ddr_sys.h"
+#include "reg_sysc_awo.h"
+#include "reg_ana_periph_sys.h"
+
+/* reg_ana_periph_sys.h 未提供 CFG 指针宏，与 pll_demo.c 保持一致本地定义 */
+#ifndef ANA_PERIPH_SYS_CFG
+#define ANA_PERIPH_SYS_CFG ((reg_ana_periph_sys_t *)(REG_TOP_SYS_CFG1_ANA_PERIPH_BASE))
+#endif
 /*
  * C908 启动镜像包（FIT/ITB），放在 flash 128 KiB 处，由外部工具烧录，
  * e906 只负责解析并把各 image 搬到 load 地址。
  *
  * ITB 内包含（每个 image 节点必须带 load 属性）：
- *   opensbi      -> 0xc0000000
- *   u-boot.dtb   -> 0xc0300000   （zsb jump.c: _load_start - 0xF8000）
- *   zsb          -> 0xc03f8000   （节点名须以 "zsb" 开头，e906 用它作为 C908 复位向量）
- *   u-boot-nodtb -> 0xc0400000   （U-Boot CONFIG_TEXT_BASE）
+ *   gop          -> 0xc4000000   （LinkedsemiGopDxe.rom，PCIe EP 的 option ROM）
+ *   opensbi      -> 0xc4100000   （zsb jump.c: _load_start - 0x3F8000）
+ *   u-boot.dtb   -> 0xc4400000   （zsb jump.c: _load_start - 0xF8000）
+ *   zsb          -> 0xc44f8000   （节点名须以 "zsb" 开头，e906 用它作为 C908 复位向量）
+ *   u-boot-nodtb -> 0xc4500000   （U-Boot CONFIG_TEXT_BASE）
  *
- * ITB 必须用 mkimage -E（数据放在 FIT 结构之外，不加 -B）生成：元数据约 2KB，
+ * ITB 必须用 mkimage -E（数据放在 FIT 结构之外，不加 -B）生成：元数据约 2.4KB，
  * 直接读进 SRAM 解析；不带 -E 的内联数据 ITB 元数据会超过 SRAM 缓冲区，直接报错。
  */
 #define ITB_FLASH_OFFSET    (0x20000U - 0x3000U)     /* 128 KiB，e906 固件之前 */
-#define ITB_META_BUF_SIZE   0xC00U       /* 3KB：签名后的 FIT 元数据约 0x7C0 */
+#define ITB_META_BUF_SIZE   0xC00U       /* 3KB：签名后的 FIT 元数据约 0x968 */
 #define ITB_MAX_SIZE        0x01000000U  /* 16 MiB 合理性上限 */
 /* 双缓冲暂存区：0x00610000 起的 64KB，两块各 32KB
    （0x600000-0x608000 是 ROM 的 RAM/SHARE，不能覆盖） */
@@ -612,6 +620,22 @@ static void c908_rst_irq_config(void)
     irq_enable(CPU_SOFT1_C908_IRQn);
 }
 
+/*
+ * VGA(VP0) 初始化，对应以下 devmem 序列：
+ *   0xa0003030  PAD CFG VS/HS：FUNC1_QRST_EN |= 0xc00000（读改写，bit22/23）
+ *   0xa0010058  VDAC_REG = 0xd0（打开 VDAC）
+ * 注：0x90928028/34/40（VP0 INT/VDAC/OUT CLK DEGLITCH）已由 boot_ram 的
+ *     pll_demo 在 cmu910_clk_bringup_800m() 中配置（0x12），此处不再重复配置。
+ */
+static void vga_init(void)
+{
+    /* PAD CFG VS HS：FUNC1 QRST 组（0xa0003030 = IO_FUNC1_EN[4]），读改写 */
+    SYSC_AWO_CFG->IO_FUNC1_EN[4] |= 0xc00000;
+
+    /* 打开 VDAC：VDAC_REG0 = 0xd0 */
+    ANA_PERIPH_SYS_CFG->VDAC_REG = 0xd0;
+}
+
 int main(void)
 {
     uint32_t token;
@@ -630,6 +654,10 @@ int main(void)
 
     // 开 DMA0 时钟（ITB 搬运）
     REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG1, CPU0_SYS_DMA0_AHB_CLK_CLK_CG0_1, 0x1);
+
+    // VGA(VP0)：PAD CFG VS/HS、VDAC 使能（VP0 时钟 DEGLITCH 已由 boot_ram 配置）
+    vga_init();
+
     //2. 初始化和训练
     printk("step2 ddr init\n");
     sdram_init();

@@ -99,12 +99,12 @@
      * BAR0 and the E906 sees the accesses at phys-addr.  Replace the IDs
      * and the local address with the values required by the peer.
      */
-    vga0: pci-epf-vga {
+    vga0: pcie0-epf0 {
         compatible = "zephyr,pci-epf";
         epc = <&pcie0_ep>;
         function = <0>;
-        vendor-id = <0x1DED>;
-        device-id = <0x0001>;
+        vendor-id = <0x2222>;
+        device-id = <0x1111>;
         revision = <0x01>;
         prog-if = <0x00>;
         subclass = <0x00>;
@@ -120,7 +120,12 @@
             flags = <0>;
             phys-addr = <0xc0000000>;
         };
-
+        bar1 {
+            bar = <1>;
+            size = <0x10000>;
+            flags = <0>;
+            phys-addr = <0x90900000>;
+        };
         /* Expansion ROM BAR: bar number 6 maps the ROM image at phys-addr. */
         rom-bar {
             bar = <6>;
@@ -128,7 +133,7 @@
             phys-addr = <0xc4000000>;
         };
     };
-    xhci0_usb_host: pci-epf-xhci {
+    xhci0_usb_host: pcie0-epf1 {
         compatible = "zephyr,pci-epf";
         epc = <&pcie0_ep>;
         function = <1>;
@@ -150,7 +155,7 @@
             phys-addr = <0x94000000>;
         };
     };
-    usb_vhub0: pci-epf-vhub {
+    usb_vhub0: pcie0-epf2 {
         compatible = "zephyr,pci-epf";
         epc = <&pcie0_ep>;
         function = <2>;
@@ -171,5 +176,85 @@
             flags = <4>;
             phys-addr = <0x96012000>;
         };
+    };
+    pcie0_epf3: pcie0-epf3 {
+        compatible = "zephyr,pci-epf";
+        epc = <&pcie0_ep>;
+        function = <3>;
+        vendor-id = <0xffff>;
+        device-id = <0xffff>;
+        revision = <0x01>;
+        prog-if = <0x00>;
+        subclass = <0x03>;
+        base-class = <0x0C>;
+        cache-line-size = <0x10>;
+        subsystem-vendor-id = <0x1DED>;
+        subsystem-id = <0x0003>;
+        interrupt-pin = <0>;
+
+    };
+    pcie0_epf4: pcie0-epf4 {
+        compatible = "zephyr,pci-epf";
+        epc = <&pcie0_ep>;
+        function = <4>;
+        vendor-id = <0xffff>;
+        device-id = <0xffff>;
+        revision = <0x01>;
+        prog-if = <0x00>;
+        subclass = <0x03>;
+        base-class = <0x0C>;
+        cache-line-size = <0x10>;
+        subsystem-vendor-id = <0x1DED>;
+        subsystem-id = <0x0003>;
+        interrupt-pin = <0>;
+
+    };
+    pcie0_epf5: pcie0-epf5 {
+        compatible = "zephyr,pci-epf";
+        epc = <&pcie0_ep>;
+        function = <5>;
+        vendor-id = <0xffff>;
+        device-id = <0xffff>;
+        revision = <0x01>;
+        prog-if = <0x00>;
+        subclass = <0x03>;
+        base-class = <0x0C>;
+        cache-line-size = <0x10>;
+        subsystem-vendor-id = <0x1DED>;
+        subsystem-id = <0x0003>;
+        interrupt-pin = <0>;
+
+    };
+    pcie0_epf6: pcie0-epf6 {
+        compatible = "zephyr,pci-epf";
+        epc = <&pcie0_ep>;
+        function = <6>;
+        vendor-id = <0xffff>;
+        device-id = <0xffff>;
+        revision = <0x01>;
+        prog-if = <0x00>;
+        subclass = <0x03>;
+        base-class = <0x0C>;
+        cache-line-size = <0x10>;
+        subsystem-vendor-id = <0x1DED>;
+        subsystem-id = <0x0003>;
+        interrupt-pin = <0>;
+
+    };
+    pcie0_epf7: pcie0-epf7 {
+        compatible = "zephyr,pci-epf";
+        epc = <&pcie0_ep>;
+        function = <7>;
+        vendor-id = <0xffff>;
+        device-id = <0xffff>;
+        revision = <0x01>;
+        prog-if = <0x00>;
+        subclass = <0x03>;
+        base-class = <0x0C>;
+        cache-line-size = <0x10>;
+        subsystem-vendor-id = <0x1DED>;
+        subsystem-id = <0x0003>;
+        interrupt-pin = <0>;
+
     };
 };

@@ -19,10 +19,15 @@ e906 在 `boot_c908()` 里用 libfdt 解析 flash **0x20000（128 KiB）** 处�
 
 | image 节点 | load 地址 | 文件 |
 |---|---|---|
-| opensbi | `0xc0000000` | `opensbi/build/platform/generic/firmware/fw_dynamic.bin` |
-| u-boot.dtb | `0xc0300000` | zsb `jump.c`: `_load_start - 0xF8000` |
-| zsb | 取 ITB 的 `load`（示例 `0xc03f8000`） | `zero_stage_boot/zero_stage_boot.bin`；节点名须以 `zsb` 开头，e906 用它设置 C908 复位向量 |
-| u-boot-nodtb | `0xc0400000` | U-Boot `CONFIG_TEXT_BASE` |
+| gop | `0xc4000000` | `LinkedsemiGopDxe.rom`（PCIe EP option ROM，U-Boot/Linux DTS 用 `gop0` reserved-memory 保留该区域） |
+| opensbi | `0xc4100000` | `opensbi/build/platform/generic/firmware/fw_dynamic.bin` |
+| u-boot.dtb | `0xc4400000` | zsb `jump.c`: `_load_start - 0xF8000` |
+| zsb | 取 ITB 的 `load`（示例 `0xc44f8000`） | `zero_stage_boot/zero_stage_boot.bin`；节点名须以 `zsb` 开头，e906 用它设置 C908 复位向量 |
+| u-boot-nodtb | `0xc4500000` | U-Boot `CONFIG_TEXT_BASE` |
+
+各地址相对 zsb 的偏移保持不变：OpenSBI = zsb - 0x3F8000、dtb = zsb - 0xF8000、
+U-Boot = zsb + 0x8000。GOP 占用 `0xc4000000` 起的 64 KiB，OpenSBI 从
+`0xc4100000` 开始。
 
 参考 ITS（`boot.its` 为完整可用示例，`/incbin/` 是裸文件名，搜索目录由 mkimage 的
 `-D -i` 提供，见 [README_BUILD.md](README_BUILD.md)）：
@@ -34,25 +39,30 @@ e906 在 `boot_c908()` 里用 libfdt 解析 flash **0x20000（128 KiB）** 处�
     #address-cells = <1>;
 
     images {
+        gop@1 {
+            data = /incbin/("LinkedsemiGopDxe.rom");
+            type = "firmware"; arch = "x86";
+            compression = "none"; load = <0xc4000000>;
+        };
         opensbi@1 {
             data = /incbin/("fw_dynamic.bin");
             type = "firmware"; arch = "riscv";
-            compression = "none"; load = <0xc0000000>; entry = <0xc0000000>;
+            compression = "none"; load = <0xc4100000>; entry = <0xc4100000>;
         };
         uboot@1 {
             data = /incbin/("u-boot-nodtb.bin");
             type = "firmware"; arch = "riscv";
-            compression = "none"; load = <0xc0400000>; entry = <0xc0400000>;
+            compression = "none"; load = <0xc4500000>; entry = <0xc4500000>;
         };
         zsb@1 {
             data = /incbin/("zero_stage_boot.bin");
             type = "firmware"; arch = "riscv";
-            compression = "none"; load = <0xc03f8000>; entry = <0xc03f8000>;
+            compression = "none"; load = <0xc44f8000>; entry = <0xc44f8000>;
         };
         fdt@1 {
             data = /incbin/("u-boot.dtb");
             type = "flat_dt"; arch = "riscv";
-            compression = "none"; load = <0xc0300000>;
+            compression = "none"; load = <0xc4400000>;
         };
     };
 };
