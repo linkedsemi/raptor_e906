@@ -3,8 +3,8 @@
 /*
  * LS2010 C908 启动 ITB 配置示例（对应 src/main.c 的 itb_load_images()）
  *
- * 四个 /incbin/ 只写裸文件名，其搜索目录由 dtc 在构建时通过 mkimage -D "-i ..." 给出：
- *   build/opensbi/platform/generic/firmware、build/u-boot、build/zero_stage_boot
+ * 各 /incbin/ 只写裸文件名，其搜索目录由 dtc 在构建时通过 mkimage -D "-i ..." 给出：
+ *   build/opensbi/platform/generic/firmware、build/u-boot、build/zero_stage_boot、.
  * 因此本文件不含任何与本机绑定的路径，换机器只需改 -i。
  * 必须带 -i：漏掉时 dtc 找不到文件，mkimage 只报
  *   FATAL ERROR: Couldn't open "fw_dynamic.bin"
@@ -15,10 +15,13 @@
  *       不要加 -B：e906 的元数据缓冲区只有 3KB。
  *
  * 每个 image 节点必须带 load 属性，e906 按它把镜像搬到对应目的地址：
- *   opensbi      -> 0xc0000000
- *   u-boot.dtb   -> 0xc0300000   （zsb jump.c: _load_start - 0xF8000）
- *   zsb          -> 0xc03f8000   （节点名须以 "zsb" 开头，e906 用它的 load 设置 C908 复位向量）
- *   u-boot-nodtb -> 0xc0400000   （U-Boot CONFIG_TEXT_BASE）
+ *   gop          -> 0xc4000000   （LinkedsemiGopDxe.rom，x86-64 EFI option ROM，
+ *                                  供 PCIe EP 的 expansion ROM 使用）
+ *   opensbi      -> 0xc4100000   （zsb jump.c: _load_start - 0x3F8000）
+ *   u-boot.dtb   -> 0xc4400000   （zsb jump.c: _load_start - 0xF8000）
+ *   zsb          -> 0xc44f8000   （节点名须以 "zsb" 开头，e906 用它的 load 设置 C908 复位向量）
+ *   u-boot-nodtb -> 0xc4500000   （U-Boot CONFIG_TEXT_BASE）
+ * 相对 zsb 的偏移保持不变：OpenSBI=zsb-0x3F8000、dtb=zsb-0xF8000、U-Boot=zsb+0x8000。
  * 除 zsb 外节点名可自行改名。
  *
  * 签名（FIT configuration 签名）：
@@ -38,10 +41,10 @@
  *     mkdir -p keys
  *     openssl ecparam -name secp384r1 -genkey -noout -out keys/dev.pem
  *
- *   生成并签名（-D 必须完整重写 dtc 默认选项，-i 按上文三个目录，一个目录一个 -i）：
+ *   生成并签名（-D 必须完整重写 dtc 默认选项，-i 按上文四个目录，一个目录一个 -i）：
  *     mkimage -D "-I dts -O dtb -p 500 \
  *       -i build/opensbi/platform/generic/firmware \
- *       -i build/u-boot -i build/zero_stage_boot" \
+ *       -i build/u-boot -i build/zero_stage_boot -i ." \
  *       -f boot.its -E -k keys -r boot.itb
  *     # 可选：-K keys/verify.dtb 把公钥写进控制 dtb（验证方使用，文件须已存在）
  *
@@ -57,18 +60,30 @@
  */
 
 / {
-    description = "LS2010 C908 boot FIT (OpenSBI + U-Boot + ZSB)";
+    description = "LS2010 C908 boot FIT (GOP + OpenSBI + U-Boot + ZSB)";
     #address-cells = <1>;
 
     images {
+        gop {
+            description = "Linkedsemi GOP option ROM";
+            data = /incbin/("LinkedsemiGopDxe.rom");
+            type = "firmware";
+            arch = "x86";
+            compression = "none";
+            load = <0xc4000000>;
+            hash-1 {
+                algo = "sha384";
+            };
+        };
+
         opensbi {
             description = "OpenSBI fw_dynamic";
             data = /incbin/("fw_dynamic.bin");
             type = "firmware";
             arch = "riscv";
             compression = "none";
-            load = <0xc0000000>;
-            entry = <0xc0000000>;
+            load = <0xc4100000>;
+            entry = <0xc4100000>;
             hash-1 {
                 algo = "sha384";
             };
@@ -80,8 +95,8 @@
             type = "firmware";
             arch = "riscv";
             compression = "none";
-            load = <0xc0400000>;
-            entry = <0xc0400000>;
+            load = <0xc4500000>;
+            entry = <0xc4500000>;
             hash-1 {
                 algo = "sha384";
             };
@@ -93,8 +108,8 @@
             type = "firmware";
             arch = "riscv";
             compression = "none";
-            load = <0xc03f8000>;
-            entry = <0xc03f8000>;
+            load = <0xc44f8000>;
+            entry = <0xc44f8000>;
             hash-1 {
                 algo = "sha384";
             };
@@ -106,7 +121,7 @@
             type = "flat_dt";
             arch = "riscv";
             compression = "none";
-            load = <0xc0300000>;
+            load = <0xc4400000>;
             hash-1 {
                 algo = "sha384";
             };
@@ -119,7 +134,7 @@
         conf-1 {
             description = "C908 boot chain";
             firmware = "opensbi";
-            loadables = "uboot", "zsb";
+            loadables = "uboot", "zsb", "gop";
             fdt = "fdt";
 
             signature-1 {
