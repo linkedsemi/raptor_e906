@@ -21,25 +21,18 @@
  *   emmc_tm_clk    SW3 @0x88  0x1 clk_bpll_20m | 0x2 clk_xtal_25m | 0x4 clk_bpll_50m
  *   emmc_cclk_rx   SW3 @0x94  0x1 clk_xtal_25m | 0x2 clk_cpll_200m | 0x4 pad_emmc_sd_clk_i
  *
- * EMMC_TX_SRC_SEL selects the emmc_cclk_tx source (SDHCI base clock):
- *   1  clk_xtal_25m                  = 25 MHz
- *   2  clk_cpll_200m, div reg 0x1    = measured 175 MHz
- *   3  clk_cpll_200m, div reg 0x0    = not usable (card clock never enables)
- *   4  clk_cpll_200m, div reg 0x3F   = measured 87.5 MHz  (default)
+ * EMMC_TX_SRC_SEL selects the emmc_cclk_tx source (card clock):
+ *   1  clk_xtal_25m   25 MHz
+ *   2  clk_cpll_200m  200 MHz / (div + 1)
+ *   3  clk_cpll_200m  200 MHz / 1
+ *   4  clk_cpll_200m  200 MHz / (0x2b + 1) = 4.55 MHz  (default)
  *
- * The emmc_cclk_tx divider register (PIPE_SYS 0x80) does not divide by
- * (value + 1) as the UM table suggests: measured with the 8-bit SDR read
- * throughput, div reg 0x1F gives 88.1 MB/s and 0x3F gives 43.8 MB/s, i.e. 0x1F
- * is /1 and 0x3F is /2.  With clk_cpll_200m the /1 base is therefore ~175 MHz
- * (not 200 MHz) and the /2 base used here is ~87.5 MHz, which lets the SDHCI
- * divider reach 43.75 MHz (8-bit SDR -> 43.8 MB/s measured) while still
- * identifying the card at ~350 kHz.
- *
- * Selecting the half-rate base matters: with div reg 0x1 (base 175 MHz) the
- * identify clock becomes 175 MHz / 250 = 700 kHz, well above the 400 kHz the
- * eMMC identification state allows, and every command then stalls with
- * CMD_INHIBIT stuck at 1.  That was the whole reason clk_cpll_200m looked
- * "dead" in the earlier rounds; the clock itself is fine.
+ * The card clock is 200 MHz / (div + 1) with clk_cpll_200m, as the UM states.
+ * SDHCI CLOCK_CONTROL.FREQ_SEL has no effect on this SoC: the 8-bit SDR read
+ * throughput is identical for FREQ_SEL 0 and 1 at the same divider value, so
+ * the divider register is the only frequency control.  The SDHCI driver
+ * reprograms this divider for every gear; the value set here only has to be
+ * slow enough for the card to identify.
  *
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -132,11 +125,11 @@
 #define EMMC_TX_BASE_KHZ 200000u
 #elif EMMC_TX_SRC_SEL == 4
 #define EMMC_TX_SRC   EMMC_CCLK_TX_SRC_CPLL_200M
-#define EMMC_TX_DIV   0x3Fu
+#define EMMC_TX_DIV   0x2Bu
 #define EMMC_CORE_SRC EMMC_CORE_SRC_CPLL_200M
-#define EMMC_TX_BASE_KHZ 87500u
+#define EMMC_TX_BASE_KHZ 4545u
 #else
-#error "EMMC_TX_SRC_SEL must be 1 (xtal 25M), 2 (cpll 100M), 3 (cpll 200M) or 4 (cpll 3.125M)"
+#error "EMMC_TX_SRC_SEL must be 1 (xtal 25M), 2 (cpll divided), 3 (cpll 200M) or 4 (cpll 4.55M)"
 #endif
 
 #define EMMC_TM_SRC   EMMC_TM_SRC_XTAL_25M
@@ -157,6 +150,8 @@
 #define EMMC_CLK_STABLE_US       2u
 #define EMMC_DEV_RST_LOW_US      2000u
 #define EMMC_DEV_RST_HIGH_US     2000u
+
+#define EMMC_DS_CODE (DS0 | DS1 | DS2)
 
 static int emmc_check_field(const char *name, volatile uint32_t *reg,
 			    uint32_t mask, uint32_t expected)
@@ -481,6 +476,72 @@ static uint32_t emmc_pin_bank(uint16_t pin)
 	return x.port / 4;
 }
 
+static const uint16_t emmc_pad_pins[] = {
+	PEE00, PEE01, PEE02, PEE03, PEE04, PEE05,
+	PFF00, PFF01, PFF02, PFF03,
+};
+
+#define EMMC_PAD_PIN_COUNT (sizeof(emmc_pad_pins) / sizeof(emmc_pad_pins[0]))
+
+static uint32_t emmc_pad_mask(void)
+{
+	uint32_t i;
+	uint32_t mask = 0u;
+
+	for (i = 0u; i < EMMC_PAD_PIN_COUNT; i++) {
+		mask |= emmc_pin_bit(emmc_pad_pins[i]);
+	}
+
+	return mask;
+}
+
+static void emmc_drive_capacity_all(void)
+{
+	uint32_t bank = emmc_pin_bank(PEE00);
+	uint32_t mask = emmc_pad_mask();
+
+	SYSC_AWO_CFG->IO_DS0[bank] |= mask;
+	SYSC_AWO_CFG->IO_DS1[bank] |= mask;
+	SYSC_AWO_CFG->IO_DS2[bank] |= mask;
+	SYSC_AWO_CFG->IO_DS3[bank] &= ~mask;
+	SYSC_AWO_CFG->IO_SLEW_RATE_CTRL[bank] |= mask;
+	SYSC_AWO_CFG->IO_SCHMITT_TRIG[bank] &= ~mask;
+
+	printk("emmc: pads 0x%08x (bank %u) DS[2:0]=111 SL=1 ST=0\n",
+	       (unsigned int)mask, (unsigned int)bank);
+}
+
+static int emmc_drive_capacity_check(void)
+{
+	uint32_t bank = emmc_pin_bank(PEE00);
+	uint32_t mask = emmc_pad_mask();
+	uint32_t ds0 = SYSC_AWO_CFG->IO_DS0[bank] & mask;
+	uint32_t ds1 = SYSC_AWO_CFG->IO_DS1[bank] & mask;
+	uint32_t ds2 = SYSC_AWO_CFG->IO_DS2[bank] & mask;
+	uint32_t ds3 = SYSC_AWO_CFG->IO_DS3[bank] & mask;
+	uint32_t sl = SYSC_AWO_CFG->IO_SLEW_RATE_CTRL[bank] & mask;
+	uint32_t st = SYSC_AWO_CFG->IO_SCHMITT_TRIG[bank] & mask;
+	int bad = 0;
+
+	if (ds0 != mask || ds1 != mask || ds2 != mask || ds3 != 0u) {
+		printk("emmc: FAIL DS0=0x%08x DS1=0x%08x DS2=0x%08x DS3=0x%08x mask=0x%08x\n",
+		       (unsigned int)ds0, (unsigned int)ds1, (unsigned int)ds2,
+		       (unsigned int)ds3, (unsigned int)mask);
+		bad++;
+	}
+	if (sl != mask || st != 0u) {
+		printk("emmc: FAIL SL=0x%08x ST=0x%08x mask=0x%08x\n",
+		       (unsigned int)sl, (unsigned int)st, (unsigned int)mask);
+		bad++;
+	}
+
+	printk("emmc: pads check DS0=0x%08x DS1=0x%08x DS2=0x%08x DS3=0x%08x SL=0x%08x ST=0x%08x bad=%d\n",
+	       (unsigned int)ds0, (unsigned int)ds1, (unsigned int)ds2,
+	       (unsigned int)ds3, (unsigned int)sl, (unsigned int)st, bad);
+
+	return bad == 0 ? 0 : -EIO;
+}
+
 static int emmc_pinmux_check(void)
 {
 	static const uint16_t func1_pins[] = {
@@ -505,11 +566,6 @@ static int emmc_pinmux_check(void)
 			       (unsigned int)func1_pins[i]);
 			bad++;
 		}
-		if ((SYSC_AWO_CFG->IO_DS2[bank] & bit) == 0u) {
-			printk("emmc: FAIL pin 0x%03x DS2(36mA) not set\n",
-			       (unsigned int)func1_pins[i]);
-			bad++;
-		}
 	}
 
 	for (i = 0u; i < sizeof(func2_pins) / sizeof(func2_pins[0]); i++) {
@@ -521,27 +577,31 @@ static int emmc_pinmux_check(void)
 			       (unsigned int)func2_pins[i]);
 			bad++;
 		}
-		if ((SYSC_AWO_CFG->IO_DS2[bank] & bit) == 0u) {
-			printk("emmc: FAIL pin 0x%03x DS2(36mA) not set\n",
-			       (unsigned int)func2_pins[i]);
-			bad++;
-		}
 	}
 
-	printk("emmc: pinmux ee func1=0x%08x func2=0x%08x ds2=0x%08x pu=0x%08x pd=0x%08x\n",
+	printk("emmc: pinmux ee func1=0x%08x func2=0x%08x ds3=0x%08x ds2=0x%08x ds1=0x%08x ds0=0x%08x pu=0x%08x pd=0x%08x\n",
 	       (uint32_t)SYSC_AWO_CFG->IO_FUNC1_EN[emmc_pin_bank(PEE00)],
 	       (uint32_t)SYSC_AWO_CFG->IO_FUNC2_EN[emmc_pin_bank(PEE00)],
+	       (uint32_t)SYSC_AWO_CFG->IO_DS3[emmc_pin_bank(PEE00)],
 	       (uint32_t)SYSC_AWO_CFG->IO_DS2[emmc_pin_bank(PEE00)],
+	       (uint32_t)SYSC_AWO_CFG->IO_DS1[emmc_pin_bank(PEE00)],
+	       (uint32_t)SYSC_AWO_CFG->IO_DS0[emmc_pin_bank(PEE00)],
 	       (uint32_t)SYSC_AWO_CFG->GPM_DD_PU[emmc_pin_bank(PEE00) - 3u],
 	       (uint32_t)SYSC_AWO_CFG->IO_PULL_DOWN[emmc_pin_bank(PEE00)]);
-	printk("emmc: pinmux ff/pq func1=0x%08x func2=0x%08x ds2=0x%08x\n",
+	printk("emmc: pinmux ff func1=0x%08x func2=0x%08x ds3=0x%08x ds2=0x%08x ds1=0x%08x ds0=0x%08x\n",
 	       (uint32_t)SYSC_AWO_CFG->IO_FUNC1_EN[emmc_pin_bank(PFF00)],
 	       (uint32_t)SYSC_AWO_CFG->IO_FUNC2_EN[emmc_pin_bank(PFF00)],
-	       (uint32_t)SYSC_AWO_CFG->IO_DS2[emmc_pin_bank(PFF00)]);
-	printk("emmc: pinmux pq1 func1=0x%08x func2=0x%08x ds2=0x%08x\n",
+	       (uint32_t)SYSC_AWO_CFG->IO_DS3[emmc_pin_bank(PFF00)],
+	       (uint32_t)SYSC_AWO_CFG->IO_DS2[emmc_pin_bank(PFF00)],
+	       (uint32_t)SYSC_AWO_CFG->IO_DS1[emmc_pin_bank(PFF00)],
+	       (uint32_t)SYSC_AWO_CFG->IO_DS0[emmc_pin_bank(PFF00)]);
+	printk("emmc: pinmux pq1 func1=0x%08x func2=0x%08x ds3=0x%08x ds2=0x%08x ds1=0x%08x ds0=0x%08x\n",
 	       (uint32_t)SYSC_AWO_CFG->IO_FUNC1_EN[emmc_pin_bank(PQ07)],
 	       (uint32_t)SYSC_AWO_CFG->IO_FUNC2_EN[emmc_pin_bank(PQ07)],
-	       (uint32_t)SYSC_AWO_CFG->IO_DS2[emmc_pin_bank(PQ07)]);
+	       (uint32_t)SYSC_AWO_CFG->IO_DS3[emmc_pin_bank(PQ07)],
+	       (uint32_t)SYSC_AWO_CFG->IO_DS2[emmc_pin_bank(PQ07)],
+	       (uint32_t)SYSC_AWO_CFG->IO_DS1[emmc_pin_bank(PQ07)],
+	       (uint32_t)SYSC_AWO_CFG->IO_DS0[emmc_pin_bank(PQ07)]);
 
 	return bad == 0u ? 0 : -EIO;
 }
@@ -624,7 +684,14 @@ int emmc_preinit(void)
 	}
 
 	pinmux_emmc_init();
+	emmc_drive_capacity_all();
+
 	rc = emmc_pinmux_check();
+	if (rc != 0) {
+		return rc;
+	}
+
+	rc = emmc_drive_capacity_check();
 	if (rc != 0) {
 		return rc;
 	}
