@@ -28,9 +28,9 @@
 			arch = "riscv";
 			os = "linux";
 			compression = "gzip";
-			/* OpenSBI（0xc4100000）之后 2MB */
-			load = <0xc4300000>;
-			entry = <0xc4300000>;
+			/* RISCV Linux kernel must be aligned to 2MB */
+			load = <0xc4200000>;
+			entry = <0xc4200000>;
 			hash-1 {
 				algo = "sha256";
 			};
