@@ -17,11 +17,11 @@
 #define     D_DDRMC_DDR5_TMG9_1333        0x00001318  //t_fc     t_faw              t_ras              
 #define    D_DDRMC_DDR5_TMG10_1333        0x00000202  //t_dllk                                         
  //#define    D_DDRMC_DDR5_TMG11_1333        0x0B0C0B0B  // 2N MODE dqs_oe   data_oe wdm_lat    wdata_lat   
-#define    D_DDRMC_DDR5_TMG11_1333        0x0A0b0a0a  //1N MODE dqs_oe   data_oe wdm_lat    wdata_lat          
+#define    D_DDRMC_DDR5_TMG11_1333        0x0A0a0909  //1N MODE dqs_oe   data_oe wdm_lat    wdata_lat          
 // #define    D_DDRMC_DDR5_TMG12_1333        0x0004000C  //  2N MODE       data_ie_x8 data_ie_x16        
 #define    D_DDRMC_DDR5_TMG12_1333        0x0700000B  //  1N MODE     data_ie_x8 data_ie_x16        
 #define    D_DDRMC_DDR5_TMG13_1333        0x00000000
-#define    D_DDRMC_DDR5_TMG14_1333        0x00000000 // BIT31 for ref burst en bit 29:28 perbank mode
+#define    D_DDRMC_DDR5_TMG14_1333        0x02000000 // BIT31 for ref burst en bit 29:28 perbank mode
 #define    D_DDRMC_DDR5_TMG15_1333        0x0001f000
 // #define    D_DDRMC_DDR5_TMG16_1333        0x87010000  //2N MODE
 #define    D_DDRMC_DDR5_TMG16_1333        0x07010000  //1N MODE

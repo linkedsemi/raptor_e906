@@ -43,8 +43,8 @@
 #define  D_DDRPHY_DDR5_GEN_TMG8_1333                              0x00020FFF //RD ODT
 #define  D_DDRPHY_DDR5_GEN_TMG9_1333                              0x00103066 //IO -0
 #define D_DDRPHY_DDR5_GEN_TMG10_1333                              0x00403030 //IO -1
-#define D_DDRPHY_DDR5_GEN_TMG11_1333                              0x316E0406//PLL-0       0xc1661426     海力士D-3   0xC1651426
-#define D_DDRPHY_DDR5_GEN_TMG12_1333                              0xF0000D00//PLL-1       0xF8000a00     海力士D-3   0xC7000A00
+#define D_DDRPHY_DDR5_GEN_TMG11_1333                              0x306e1426//PLL-0       0xc1661426     海力士D-3   0xC1651426
+#define D_DDRPHY_DDR5_GEN_TMG12_1333                              0xf0000900//PLL-1       0xF8000a00     海力士D-3   0xC7000A00
 #define D_DDRPHY_DDR5_GEN_TMG13_1333                              0x00190002 //MISC
 //}}}
 

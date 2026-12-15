@@ -754,7 +754,7 @@ void ddrphy_pll_io_set(u32 fn)
 	//reg_bit_set(DDRPHY_AC0_(PARM_DDRPHY_GEN_TMG11_F0_ADDR+fn*0x100), 28, 2, 0x0); //enable pll en & assert rstb
 	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG11_F0_ADDR+fn*0x100), 28, 2, 0x0); //enable pll en & assert rstb
 
-	wait_us(1);
+	wait_us(10000);
 	//reg_bit_set(DDRPHY_AC0_(PARM_DDRPHY_GEN_TMG11_F0_ADDR), 28, 1, 0x1); //deassert rstb
 	//reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG11_F0_ADDR), 28, 1, 0x1); //deassert rstb
 
@@ -881,6 +881,26 @@ void ddrmc_mpc(u32 data,DRAM_CS_TYPE_E cs_num,u32 core_num)
 	    while (((__raw_readl(DDRMC_0_(PARM_DDRMC_CFG33_ADDR))) & 0x1ff) !=0);
     }
 }
+
+void ddrmc_twr(DRAM_CS_TYPE_E cs_num){
+	switch(cs_num){
+		case DRAM_CS_ALL:
+			reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG32_ADDR),24,1,0x1);
+			break;
+		case DRAM_CS_0:
+			reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG32_ADDR),24,1,0x0);			
+			reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG32_ADDR),28,1,0x0);//dsoft_cs
+			break;
+		case DRAM_CS_1:
+			reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG32_ADDR),24,1,0x0);			
+			reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG32_ADDR),28,1,0x1);//dsoft_cs
+			break;
+		default:while(1);			
+	}	
+	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG32_ADDR),21,1,0x1);//dsoft_mrw
+	while(((__raw_readl(DDRMC_0_(PARM_DDRMC_CFG32_ADDR)))&0x3fffff)!=0);
+}
+
 
 void ddrmc_auto_refresh_open(u32 fn)
 {
@@ -1119,7 +1139,7 @@ void ddr5_powerup_seq(u32 fn)
 
 	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG32_ADDR),9,1,0x1);//nop
 	wait_us(1); // 
-
+	
     ddrmc_mpc(0x80,DRAM_CS_ALL,0x0);
 	wait_us(1);
     ddrmc_mpc(0x2,DRAM_CS_ALL,0x0);
@@ -1171,6 +1191,10 @@ void ddr5_powerup_seq(u32 fn)
     ddrmc_mrw(0x58,DRAM_CS_ALL,0xA); //dq vref
 	ddrmc_mrr(DRAM_MR_10,DRAM_CS_0,&mrr_data);
     DDR_DBG_PRINT(" mr10 value: ");
+	print_hex(mrr_data);
+	
+	ddrmc_mrr(DRAM_MR_8,DRAM_CS_0,&mrr_data);
+    DDR_DBG_PRINT(" mr8 value: ");
 	print_hex(mrr_data);
 		// }
 
@@ -1708,13 +1732,14 @@ void ddrmc_post_set(u32 fn)
 	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG21_ADDR), 0,2,0x0);//drf_auto_zqc_en/drf_auto_zqc_allcs
 	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG21_ADDR), 8,2,0x0);//drf_auto_zq_sel
 	//step6:enable auto cpst
-	reg_bit_set(DDRMC_0_(PARM_DDRMC_TMG16_F0_ADDR+fn*0x80),0,1,0x0);//rf_period_cpst_en
-	reg_bit_set(DDRMC_0_(PARM_DDRMC_TMG16_F0_ADDR+fn*0x80),4,4,0x8);//rf_cpst_wait
+	reg_bit_set(DDRMC_0_(PARM_DDRMC_TMG16_F0_ADDR),0,1,0x0);//rf_period_cpst_en
+	reg_bit_set(DDRMC_0_(PARM_DDRMC_TMG16_F0_ADDR),4,4,0x8);//rf_cpst_wait
 	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG29_ADDR), 0,12,0x19);//drf_t_cpst--3.9us for cpst
 	//step7:enable auto self-refresh
-	reg_bit_set(DDRMC_0_(PARM_DDRMC_TMG18_F0_ADDR+fn*0x80),27,1,0x1);//rf_auto_clk_stop_en
-	reg_bit_set(DDRMC_0_(PARM_DDRMC_TMG18_F0_ADDR+fn*0x80),24,3,0x7);//rf_ca_shutdown_en
-	reg_bit_set(DDRMC_0_(PARM_DDRMC_TMG18_F0_ADDR+fn*0x80), 0,2,0x0);//rf_auto_self_ref_en
+	reg_bit_set(DDRMC_0_(PARM_DDRMC_TMG18_F0_ADDR),27,1,0x1);//rf_auto_clk_stop_en
+	reg_bit_set(DDRMC_0_(PARM_DDRMC_TMG18_F0_ADDR),24,3,0x7);//rf_ca_shutdown_en
+	reg_bit_set(DDRMC_0_(PARM_DDRMC_TMG18_F0_ADDR), 0,2,0x0);//rf_auto_self_ref_en
+	reg_bit_set(DDRMC_0_(PARM_DDRMC_TMG18_F0_ADDR), 8,16,0x40);//rf_auto_self_ref_en
 }
 
 void ddrmc_train_seq(u32 fn)

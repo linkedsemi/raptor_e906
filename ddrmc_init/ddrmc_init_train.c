@@ -1094,7 +1094,8 @@ void ddrphy_train_ddr5(u32 fn)
     reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG30_ADDR), 24, 4, 0x1);//rf_mode_reg_core
     ddrphy_train_pre_set(fn);
 	//rddsk & rdeye training
-//	ddrphy_ddr5_train_ca_training(DDRPHY_0,0,0,fn);
+	// ddrphy_ddr5_train_cs_training(DDRPHY_0,0,0,fn);
+	// ddrphy_ddr5_train_ca_training(DDRPHY_0,0,0,fn);
 	ddrphy_ddr5_train_read_training(DDRPHY_0,fn);
 	//wrdsk & wreye training
 	ddrphy_ddr5_train_write_training(DDRPHY_0,fn);
@@ -1125,13 +1126,20 @@ void ddrphy_train_lpddr4(u32 ddr_clk,u32 fn)
 	ddrphy_train_post_set(fn);
 	DDR_DBG_PRINT("\r\nlpddr4_training pass\r\n");
 }
+void ddrphy_ddr5_train_cs_training(u32 train_phy,u32 core_num, u32 ddr_clk, u32 fn){	
+	ddrphy_train_info_pre_set(train_phy, DRAM_CS_0);
+	ddrphy_cs_cfg(ddr_clk);
+	ddrphy_train_ddr5_cseye(fn);
+}
+
 void ddrphy_ddr5_train_ca_training(u32 train_phy,u32 core_num, u32 ddr_clk, u32 fn)
 {
 	ddrphy_train_info_pre_set(train_phy, DRAM_CS_0);
     ddrphy_ca_cfg(ddr_clk);
 	//ddrphy_train_lpddr4_ca_pattern(train_phy,core_num);
 	// while(1){
-		ddrphy_train_ddr5_cadsk(fn);
+		// ddrphy_train_ddr5_cadsk(fn);
+		ddrphy_train_ddr5_caeye(0,fn);
 	// }
 	//ddrphy_train_info_pre_set(train_phy, DRAM_CS_0);
     //ddrphy_ca_cfg();
@@ -1150,9 +1158,101 @@ void ddrphy_ddr5_train_ca_training(u32 train_phy,u32 core_num, u32 ddr_clk, u32 
 	//	DDR_DBG_PRINT("\r\nlpddr4_ca_training pass\r\n");
 	//}
 
-	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG30_ADDR),      28, 1, 0x0);//enable CA training
+	// reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG30_ADDR),      28, 1, 0x0);//enable CA training
     ddrphy_train_all_clear();
     }
+
+void ddrphy_cs_cfg(u32 ddr_clk)
+{
+reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_CTRL12_ADDR),0, 4, 0xf); //train dq fail sel
+reg_bit_set(DDRMC_BIST_(PARM_DDRMC_BIST_CTRL0_ADDR),12,4, 0x1);//bist burst length
+reg_bit_set(DDRMC_BIST_(PARM_DDRMC_BIST_CTRL0_ADDR),20,3, 0x5);//bist burst size
+reg_bit_set(DDRMC_BIST_(PARM_DDRMC_BIST_CTRL0_ADDR),28,2, 0x0);//bist burst data width
+reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_CTRL0_ADDR),17, 1, 0x1); //manul vref set
+reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_CTRL0_ADDR),24, 8, 0xf); //train byte en
+reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_CTRL1_ADDR),20, 8, 0x18);//phy update cnt
+reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_CTRL1_ADDR),12, 3, 0x0);//rf_train_addr_34_32
+__raw_writel(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_CTRL2_ADDR),0x0);//rf_train_addr_31_0
+reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_CTRL3_ADDR),0, 11, 0x1fe);//rf_train_eye_max_value,the value is set 13/12T ddr_clk
+reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_TMG0_ADDR),0, 8, 0x8);//drf_t_cacd
+reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_TMG0_ADDR),8, 8, 0xd);//drf_t_caent
+reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_TMG0_ADDR),16, 8, 0xd);//drf_t_vref
+reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_CTRL5_ADDR), 0, 8, 0x4);   //rf_phy_resync1_cnt
+reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_CTRL5_ADDR), 12, 8, 0x2);   //rf_phy_resync2_cnt
+reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_CTRL6_ADDR), 0, 8, 0x10);//pass window min
+__raw_writel(DDRMC_BIST_(PARM_DDRMC_BIST_DATA0_ADDR), 0x2);//data pattern
+
+reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_CTRL10_ADDR), 20, 2, 0x0);//rf_train_cseye_uidly_set
+reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_CTRL10_ADDR), 24, 1, 0x0);//rf_train_csui_manual_en
+reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_CTRL10_ADDR), 28, 3, 0x0);//rf_train_ui_pos
+
+}
+
+void ddrphy_train_ddr5_cseye(u32 fn)
+{
+	// u32 tr_val;
+	// tr_val = __raw_readl(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_CTRL0_ADDR));
+	// tr_val &= ~(0x1ff << 4);
+	// tr_val |=  (0x1  << (12));
+	// __raw_writel(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_CTRL0_ADDR), tr_val);
+	
+	reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_CTRL0_ADDR), 4, 9, 0x100); //cs_en_en
+	ddrphy_train_clear();
+	reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_CTRL0_ADDR), 2, 1, 0x1);
+
+wait_100ns(1);
+reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_CTRL0_ADDR), 0, 1, 0x1);//train start
+wait_100ns(1);
+
+//polling down
+u32 train_done_flag = 0;
+	u32 train_wait_num = 0;
+    wait_us(10000);
+	//wait train done
+	while ((__raw_readl(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_RES8_ADDR)) >> 28) &0x1 == 0) {
+#if TEST_DEBUG_LOG_LEVEL > 5
+		DDR_DBG_PRINT("training not done, wait count:");
+		print_dec(train_wait_num ++);
+		DDR_DBG_PRINT("training type: CS_EYE");
+		DDR_DBG_PRINT("\r\n");
+//		print_phy_reg();
+//		print_mc_reg();
+#endif
+	};
+	if ((__raw_readl(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_RES8_ADDR)) >> 29)&0x1) {
+		//dsktraining Failure is not allowed
+#if TEST_DEBUG_LOG_LEVEL > 5
+	DDR_DBG_PRINT("TRAIN_CSEYE retry ");
+#endif
+	} else {
+#if TEST_DEBUG_LOG_LEVEL > 5
+	DDR_DBG_PRINT("TRAIN_CSEYE pass ");
+#endif
+	}
+	// return 0;
+
+	DDR_DBG_PRINT("\r\nDDR5_CSEYE_VALUE[10:0]: ");
+	print_hex(__raw_readl(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_RES8_ADDR)));
+	wait_us(1000);
+	DDR_DBG_PRINT("\r\nDDR5_CSEYE_ddrphy_delay: ");
+	print_hex(__raw_readl(DDRPHY_AC0_(PARM_DDRPHY_AC_TMG2_F0_ADDR)));
+	
+	DDR_DBG_PRINT("\r\nDDR5_CSEYE_ddrphy_delay: ");
+	print_hex(__raw_readl(DDRPHY_AC0_(PARM_DDRPHY_AC_TMG2_F0_ADDR)));
+	
+	DDR_DBG_PRINT("\r\nDDR5_CSEYE_ddrphy_delay: ");
+	print_hex(__raw_readl(DDRPHY_AC0_(PARM_DDRPHY_AC_TMG2_F0_ADDR)));
+	
+	DDR_DBG_PRINT("\r\nDDR5_CSEYE_ddrphy_delay: ");
+	print_hex(__raw_readl(DDRPHY_AC0_(PARM_DDRPHY_AC_TMG2_F0_ADDR)));
+	DDR_DBG_PRINT("\r\nDDR5_CSEYE_gen_tmg13: ");
+	print_hex(__raw_readl(DDRPHY_AC0_(PARM_DDRPHY_GEN_TMG13_F0_ADDR)));
+
+
+ddrphy_train_clear();
+
+}
+
 void ddrphy_train_ddr5_caeye(u32 vref_scan_en, u32 fn)
 {
 
@@ -1174,8 +1274,8 @@ void ddrphy_train_ddr5_caeye(u32 vref_scan_en, u32 fn)
 	ddrphy_train_clear();
 	/*start training*/
 
-	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG3_F0_ADDR+fn*0x100), 15, 1, 0x1);  //rf_dqs_oe_sel
-	reg_bit_set(DDRPHY_DQ1_(PARM_DDRPHY_GEN_TMG3_F0_ADDR+fn*0x100), 15, 1, 0x1);  //rf_dqs_oe_sel
+	// reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG3_F0_ADDR+fn*0x100), 15, 1, 0x1);  //rf_dqs_oe_sel
+	// reg_bit_set(DDRPHY_DQ1_(PARM_DDRPHY_GEN_TMG3_F0_ADDR+fn*0x100), 15, 1, 0x1);  //rf_dqs_oe_sel
 
 	if (vref_scan_en) {
 			caeye_vref_min = LPDDR4_CAEYE_VREF_MIN;
@@ -1231,7 +1331,7 @@ void ddrphy_train_ddr5_caeye(u32 vref_scan_en, u32 fn)
 		    pass_win = ((__raw_readl(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_RES1_ADDR))) >>16) & 0x7ff;   // CA EYE PASS
 			ddrphy_train_clear();
 
-	        reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG30_ADDR),      28, 1, 0x0);//enable CA training
+	        // reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG30_ADDR),      28, 1, 0x0);//enable CA training
             ddrphy_train_all_clear();
 			//ddrmc_mrw(DRAM_MR_12, DRAM_CS_ALL, mr12_vref_wr_val);
             if (train_info.train_cs_num == 0) {   
@@ -1251,10 +1351,15 @@ void ddrphy_train_ddr5_caeye(u32 vref_scan_en, u32 fn)
 			ddrphy_train_polling_done(TRAIN_CAEYE_INDEX);
 			/*get training result*/
 		    pass_win = __raw_readl(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_RES1_ADDR));   // CA EYE PASS
+			DDR_DBG_PRINT("\r\nDDR5_CAEYE_train_win[26:16]_value[10:0]: ");
+			print_hex(__raw_readl(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_RES1_ADDR)));
+			DDR_DBG_PRINT("\r\nDDR5_CAEYE_phy_dl: ");
+			print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_AC_TMG1_F0_ADDR)));
+
 			ddrphy_train_clear();
  }		
-	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG3_F0_ADDR+fn*0x100), 15, 1, 0x0);  //rf_dqs_oe_sel
-	reg_bit_set(DDRPHY_DQ1_(PARM_DDRPHY_GEN_TMG3_F0_ADDR+fn*0x100), 15, 1, 0x0);  //rf_dqs_oe_sel
+	// reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG3_F0_ADDR+fn*0x100), 15, 1, 0x0);  //rf_dqs_oe_sel
+	// reg_bit_set(DDRPHY_DQ1_(PARM_DDRPHY_GEN_TMG3_F0_ADDR+fn*0x100), 15, 1, 0x0);  //rf_dqs_oe_sel
 }
 void ddrphy_train_ddr5_cadsk(u32 fn)
 {
@@ -2939,7 +3044,7 @@ void ddrphy_ddr5_train_write_training(u32 train_phy,u32 fn)
 {
 DDR_DBG_PRINT("\r\n-------------ext wrlvl training start---------------\r\n");
 u32 z;
-for (z = 2; z < 2; z++) //***********ext wrlvl *************
+for (z = 2; z < 3; z++) //***********ext wrlvl *************
 {
 	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG6_F0_ADDR), 0, 17, 0x1<<z);//dqs_out
 	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG6_F0_ADDR), 0, 17, 0x1<<z);//dqs_out
@@ -3000,11 +3105,168 @@ for (z = 2; z < 2; z++) //***********ext wrlvl *************
 
 
 	//***********int wrlvl *************
+#if 0
 	ddrmc_mrw(0x82,  DRAM_CS_0, 0x2);
-	ddrmc_mrw(0x11,  DRAM_CS_0, 0x3);    
-	// ddrmc_mrw(0x03,  DRAM_CS_0, 0x7);    
+	ddrmc_mrw(0x11,  DRAM_CS_0, 0x3);        
 	ddrmc_mrw(0x80,  DRAM_CS_0, 0x2);
+#else // int wrlvl training
+	u32 dqs_out = 0;
+	u32 dqs0_dll_code = 0;
+	u32 dqs1_dll_code = 0;
+	u32 WICA0 = 0,WICA1 = 0;
+	u32 ds0_result = 0;
+	u32 ds1_result = 0;
 
+    reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_CFG3_ADDR), 0, 9, 0x1ff);//iomux sel data
+    reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_CFG3_ADDR), 0, 9, 0x1ff);//iomux sel data
+    reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_CFG3_ADDR), 16,9, 0x1ff);//iomux sel  data ie
+    reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_CFG3_ADDR), 16,9, 0x1ff);//iomux sel  data ie
+	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG3_F0_ADDR), 15,1, 0x1);//dqs shift sel
+
+
+	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG6_F0_ADDR), 0,17, 0x4);//dqs out shift sel 
+    reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG6_F0_ADDR), 0,17, 0x4);//dqs out shift sel
+	DDR_DBG_PRINT("\r\nint wrlvl pre dqs_out: ");
+	print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG6_F0_ADDR)));//dqs out
+  	print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG6_F0_ADDR)));//dqs out
+	DDR_DBG_PRINT("\r\nint wrlvl pre dqs_dl: ");
+	print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG5_F0_ADDR)));//dqs dl
+  	print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG5_F0_ADDR)));//dqs dl
+
+	
+	dqs_out  = (reg_bit_get(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG6_F0_ADDR), 0, 8)) & 0xff;
+	dqs0_dll_code  = (reg_bit_get(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG5_F0_ADDR), 0, 11)) & 0x7ff;
+	dqs1_dll_code  = (reg_bit_get(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG5_F0_ADDR), 0, 11)) & 0x7ff;
+
+	if((dqs0_dll_code<=0x100) || (dqs1_dll_code<=0x100)){
+		dqs_out = dqs_out >> 1;
+		dqs0_dll_code = dqs0_dll_code + 0x400;
+		dqs1_dll_code = dqs1_dll_code + 0x400;
+		reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG6_F0_ADDR), 0, 8, dqs_out); //dqs_out_shift_sel
+		reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG6_F0_ADDR), 0, 8, dqs_out); //dqs_out_shift_sel
+		reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG5_F0_ADDR), 0, 11, dqs0_dll_code); //dqs_out_dl
+		reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG5_F0_ADDR), 0, 11, dqs1_dll_code); //dqs_out_dl
+		ddrphy_train_soft_update_dq();		
+		DDR_DBG_PRINT("\r\nint wrlvl pre dqs_out: ");
+		print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG6_F0_ADDR)));//dqs out
+  		print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG6_F0_ADDR)));//dqs out
+		DDR_DBG_PRINT("\r\nint wrlvl pre dqs_dl: ");
+		print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG5_F0_ADDR)));//dqs dl
+  		print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG5_F0_ADDR)));//dqs dl
+
+	}
+
+	//entry int wrlvl mode
+	ddrmc_mrw(0x0,  DRAM_CS_0, 0x5);
+	ddrmc_mrw(0x82,  DRAM_CS_0, 0x2);
+	//wrlvl_adj_start, wrpreamble = 2T, wl_adj_start = -0.75t
+	dqs_out = dqs_out >> 1;
+	dqs0_dll_code = dqs0_dll_code + 0x100;
+	dqs1_dll_code = dqs1_dll_code + 0x100;
+	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG6_F0_ADDR), 0, 8, dqs_out); //dqs_out_shift_sel
+	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG6_F0_ADDR), 0, 8, dqs_out); //dqs_out_shift_sel
+	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG5_F0_ADDR), 0, 11, dqs0_dll_code); //dqs_out_dl
+	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG5_F0_ADDR), 0, 11, dqs1_dll_code); //dqs_out_dl
+	ddrphy_train_soft_update_dq();
+	
+	//WICA scan
+	// while(1){
+	ddrmc_twr(DRAM_CS_0);
+	wait_100ns(1);
+	WICA0=0;
+	WICA1=0;
+	for(u32 wica_cnt = 0; wica_cnt <=16; wica_cnt++) {
+		ddrmc_twr(DRAM_CS_0);
+		wait_100ns(1);
+		ds0_result = __raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS0_CFG5_ADDR)) & 0x1;
+		ds1_result = __raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS1_CFG5_ADDR)) & 0x1;	
+		DDR_DBG_PRINT("\r\nWICA cnt result: ");
+		print_hex(wica_cnt);
+  		print_hex(ds0_result);
+		print_hex(ds1_result);
+		if(ds0_result && ds1_result) {
+			break;
+		} else {
+			if(ds0_result==0)
+				WICA0 = WICA0 + 1;
+			if(ds1_result==0)
+				WICA1 = WICA1 + 1;
+			ddrmc_mrw((((WICA1 & 0xf) << 4) | (WICA0 & 0xf)), DRAM_CS_0, 0x3);
+		}
+
+		if(wica_cnt == 16){
+			DDR_DBG_PRINT("\r\nint wrlvl fail! ");
+		}
+	}
+	// }
+
+
+	//dll scan wica algin
+	ddrmc_twr(DRAM_CS_0);
+	wait_100ns(1);
+	for(u32 dll_cnt = 0; dll_cnt <=0x300; dll_cnt++) {
+		ddrmc_twr(DRAM_CS_0);
+		wait_100ns(1);
+		ds0_result = __raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS0_CFG5_ADDR)) & 0x1;
+		ds1_result = __raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS1_CFG5_ADDR)) & 0x1;	
+		DDR_DBG_PRINT("\r\ndll scan cnt result: ");
+		print_hex(dqs0_dll_code);
+		print_hex(dqs1_dll_code);
+  		print_hex(ds0_result);
+		print_hex(ds1_result);
+		if((ds0_result == 0) && (ds1_result == 0)) {
+			break;
+		} else {
+			if(dqs0_dll_code<=8 || dqs1_dll_code<=8)
+				DDR_DBG_PRINT("\r\nint wrlvl fail! ");
+			if(ds0_result==1){
+				dqs0_dll_code = dqs0_dll_code - 0x8;			
+				reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG5_F0_ADDR), 0, 11, dqs0_dll_code); //dqs_out_dl
+			}
+			if(ds1_result==1){
+				dqs1_dll_code = dqs1_dll_code - 0x8;
+				reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG5_F0_ADDR), 0, 11, dqs1_dll_code); //dqs_out_dl
+			}
+			ddrphy_train_soft_update_dq();
+		}
+
+		if(dll_cnt == 0x300){
+			DDR_DBG_PRINT("\r\nint wrlvl fail! ");
+		}
+	}	
+
+	//wrlvl_adj_end, wrpreamble = 2T, wl_adj_end = +1.25t
+	dqs_out  = (reg_bit_get(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG6_F0_ADDR), 0, 8)) & 0xff;
+	dqs0_dll_code  = (reg_bit_get(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG5_F0_ADDR), 0, 11)) & 0x7ff;
+	dqs1_dll_code  = (reg_bit_get(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG5_F0_ADDR), 0, 11)) & 0x7ff;
+	dqs_out = dqs_out << 1;
+	dqs_out = (dqs_out | (dqs_out << 1)); //dqs externed
+	dqs0_dll_code = dqs0_dll_code + 0x100;
+	dqs1_dll_code = dqs1_dll_code + 0x100;
+	
+    reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_CFG3_ADDR), 0, 9, 0x0);//iomux sel data
+    reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_CFG3_ADDR), 0, 9, 0x0);//iomux sel data
+    reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_CFG3_ADDR), 16,9, 0x0);//iomux sel  data ie
+    reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_CFG3_ADDR), 16,9, 0x0);//iomux sel  data ie
+	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG3_F0_ADDR), 15,1, 0x0);//dqs shift sel
+	
+	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG6_F0_ADDR), 0, 8, dqs_out); //dqs_out_shift_sel
+	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG6_F0_ADDR), 0, 8, dqs_out); //dqs_out_shift_sel
+	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG5_F0_ADDR), 0, 11, dqs0_dll_code); //dqs_out_dl
+	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG5_F0_ADDR), 0, 11, dqs1_dll_code); //dqs_out_dl
+	ddrphy_train_soft_update_dq();
+
+	DDR_DBG_PRINT("\r\nint wrlvl result dqs_out: ");
+	print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG6_F0_ADDR)));//dqs out
+  	print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG6_F0_ADDR)));//dqs out
+	DDR_DBG_PRINT("\r\nint wrlvl result dqs_dl: ");
+	print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG5_F0_ADDR)));//dqs dl
+  	print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG5_F0_ADDR)));//dqs dl
+
+	//exit int wrlvl mode
+	ddrmc_mrw(0x80,  DRAM_CS_0, 0x2);
+	ddrmc_mrw(0x20,  DRAM_CS_0, 0x5);
+#endif
 		
 	//***********Start WR Training *************
     //Set wr dq training pattern
@@ -3715,15 +3977,15 @@ void ddrphy_train_ddr5_wreye_UI_shift(u32 fn)
 		if ( 0x180 < byte0_value[ui_idx] && byte0_value[ui_idx] < 0x3c0 )
 		{
 			byte0_UI = ui_idx;
-			break;
+			// break;
 		}
 	}
 
 		for(ui_idx = 0; ui_idx < COUNT ; ui_idx++){
-		if ( 0x180 < byte0_value[ui_idx] && byte0_value[ui_idx] < 0x3c0 )
+		if ( 0x180 < byte1_value[ui_idx] && byte1_value[ui_idx] < 0x3c0 )
 		{
 			byte1_UI = ui_idx;
-			break;
+			// break;
 		}
 	}
 	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG1_F0_ADDR+fn*0x100), 24, 3, byte0_UI);

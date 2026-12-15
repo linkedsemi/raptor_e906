@@ -490,6 +490,7 @@
 #define PARM_DDRMC_TRAIN_RES5_ADDR                            0x114  
 #define PARM_DDRMC_TRAIN_RES6_ADDR                            0x118  
 #define PARM_DDRMC_TRAIN_RES7_ADDR                            0x11c  
+#define PARM_DDRMC_TRAIN_RES8_ADDR                            0x1c8  
 #define PARM_DDRMC_TRAIN_WRLVL_STS_ADDR                       0x120  
 #define PARM_DDRMC_RETRAIN_CFG0_ADDR                          0x124  
 #define PARM_DDRMC_RETRAIN_CTRL0_ADDR                         0x128  
