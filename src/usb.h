@@ -1,6 +1,9 @@
 #ifndef USB_INIT_H_
 #define USB_INIT_H_
 
+#include <stdbool.h>
+#include <stdint.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -26,6 +29,13 @@ void usb301_init(void);
  * 然后初始化 USB300 host；若未定义该别名则跳过 ATU 与 USB300 host 初始化。
  */
 void usb_init(void);
+
+/*
+ * 处理 PCIe function 的 cfg_msi_en 变化（在 main 线程通过消息队列调用）：
+ * enable=1 映射 host MSI 页并写 xHCI GDMA MSI 描述符；enable=0 解除映射。
+ */
+void usb_host_pcie_msi_en_process(uint32_t pcie_id, uint8_t function,
+                                  bool enable);
 
 #ifdef __cplusplus
 }

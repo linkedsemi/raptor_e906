@@ -19,6 +19,9 @@
 #include "reg_ddr_sys.h"
 #include "reg_sysc_awo.h"
 #include "reg_ana_periph_sys.h"
+#include "pcie.h"
+#include "usb.h"
+#include "main_msg.h"
 
 /* reg_ana_periph_sys.h 未提供 CFG 指针宏，与 pll_demo.c 保持一致本地定义 */
 #ifndef ANA_PERIPH_SYS_CFG
@@ -69,7 +72,7 @@ extern void (*ssi_read_async)(reg_axi_ssi_t *reg, uint8_t slave_select, uint32_t
 
 extern void sdram_init();
 
-K_MSGQ_DEFINE(rst_notify_msgq, sizeof(uint32_t), 8, 4);
+K_MSGQ_DEFINE(main_msgq, sizeof(struct main_msg), 8, 4);
 
 enum BOOT_ECC_CURVE_TYPE
 {
@@ -600,18 +603,21 @@ void boot_c908(void)
 
 static void c908_notify_rst_isr()
 {
-    uint32_t token = 1;
+    struct main_msg msg = {
+        .type = MAIN_MSG_RST_C908,
+    };
+
     printk("[irq] C908 关 notif 中断\n");
     CPU1_SYS_CFG -> CPU_SOFT1_C908_INTR = CPU1_SYS_CPU_SOFT1_C908_INTR_POS;
     printk("e906复位c908\n");
     CPU0_SYS_CFG -> CPU1_SYS_CRG_CPU1_SYS_PLL_CPU_CLK_TOP_RST_N_REG0_CLR = 0x1;
-    //PIC rst_n	
+    //PIC rst_n
     CPU0_SYS_CFG -> CPU1_SYS_CRG_PIC_CLK_TOP_RST_N_REG0_CLR = 0x1;
     //devif_rst_n
     CPU0_SYS_CFG -> CPU1_SYS_CRG_CPU1_SYS_APB_CLK_TOP_RST_N_REG0_CLR = (0x1 << 18);
     //PAD RST + CORE0~3 RST_N（与 boot_c908 释放时的 |= 0x1f 对称，4 个核都要拉低复位）
     CPU0_SYS_CFG -> IP_SOFT_RST_N_REG0_CLR  = 0x1f;
-    (void)k_msgq_put(&rst_notify_msgq, &token, K_NO_WAIT);
+    (void)k_msgq_put(&main_msgq, &msg, K_NO_WAIT);
 }
 
 static void c908_rst_irq_config(void)
@@ -660,10 +666,13 @@ static void i3c_io_ds_init(uint32_t ds)
 
 int main(void)
 {
-    uint32_t token;
+    struct main_msg msg = {
+        .type = MAIN_MSG_RST_C908,
+    };
     HAL_IWDG_DeInit(IWDT0);
 
     c908_rst_irq_config();
+    pcie_misc_irq_config();
     /* 1. PLL 1G时钟 SRAM 400M*/
     printk("step1 pll clk cfg\n");
 
@@ -687,12 +696,22 @@ int main(void)
     printk("step2 ddr init\n");
     sdram_init();
 
-    token = 1;
-    k_msgq_put(&rst_notify_msgq, &token, K_NO_WAIT);
+    (void)k_msgq_put(&main_msgq, &msg, K_NO_WAIT);
     while (1) {
-        printk("=== wait rst token ===\n");
-        k_msgq_get(&rst_notify_msgq, &token, K_FOREVER);
-        boot_c908();
-        printk("boot done, back to wait\n");
+        printk("=== wait main msg ===\n");
+        k_msgq_get(&main_msgq, &msg, K_FOREVER);
+        switch (msg.type) {
+        case MAIN_MSG_RST_C908:
+            boot_c908();
+            printk("boot done, back to wait\n");
+            break;
+        case MAIN_MSG_PCIE_MSI_EN:
+            usb_host_pcie_msi_en_process(msg.pcie_id, msg.function,
+                                         msg.enable);
+            break;
+        default:
+            printk("unknown main msg type %u\n", msg.type);
+            break;
+        }
     }
 }

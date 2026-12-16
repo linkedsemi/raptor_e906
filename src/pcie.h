@@ -1,6 +1,9 @@
 #ifndef PCIE_EP_INIT_H_
 #define PCIE_EP_INIT_H_
 
+#include <stdbool.h>
+#include <stdint.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -18,6 +21,23 @@ void pcie_ep_init(void);
 /* 单路初始化：PHY 配置 -> PCLK/AUX 时钟 -> 释放复位 -> 启动 LTSSM */
 void pcie0_ep_init(void);
 void pcie1_ep_init(void);
+
+/* 注册 PCIe0(IRQ 205)/PCIe1(IRQ 213) misc_irq 并处理 MSI enable/link 复位事件 */
+void pcie_misc_irq_config(void);
+
+/*
+ * cfg_msi_en 中断回调：host 修改某个 function 的 MSI enable 时触发。
+ * pcie_id：0 = PCIe0，1 = PCIe1；function：0~7；enable：MSI enable 状态。
+ */
+typedef void (*pcie_misc_msi_en_callback_t)(uint8_t pcie_id, uint8_t function,
+                                            bool enable, void *arg);
+
+/*
+ * 注册指定 PCIe 控制器的 function 的 cfg_msi_en 回调；cb 为 NULL 表示取消注册。
+ * 返回 0 成功，-EINVAL 参数非法（pcie_id > 1 或 function > 7）。
+ */
+int pcie_misc_register_msi_en_callback(uint32_t pcie_id, uint8_t function,
+                                       pcie_misc_msi_en_callback_t cb, void *arg);
 
 #ifdef __cplusplus
 }

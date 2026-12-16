@@ -30,7 +30,9 @@
 #include <zephyr/device.h>
 #include <zephyr/devicetree.h>
 #include <zephyr/drivers/pcie/endpoint/pcie_ep_dwc.h>
+#include <zephyr/drivers/pcie/endpoint/pcie_ep_func.h>
 #include <zephyr/sys/printk.h>
+#include <zephyr/sys/sys_io.h>
 #include <stdint.h>
 
 #include "reg_base_addr.h"
@@ -38,6 +40,8 @@
 #include "reg_ana_periph_sys.h"
 #include "field_manipulate.h"
 
+#include "pcie.h"
+#include "main_msg.h"
 #include "usb.h"
 
 /*
@@ -53,6 +57,154 @@
 #else
 #error "pcie2usbhost0 alias must have epc property"
 #endif
+#endif
+
+/* PCIe DBI 每个 PF（function）的寄存器块偏移为 0x10000 */
+#define PCIE_DBI_PF_STRIDE            0x10000U
+
+/* PCIe DBI MSI 寄存器偏移（参考 pcie01_report：
+ * PF0 为 0x74/0x78/0x7c，PF1 为 0x10074/0x10078/0x1007c） */
+#define PCIE_DBI_MSI_ADDR_LOW_OFFSET  0x74U
+#define PCIE_DBI_MSI_ADDR_HIGH_OFFSET 0x78U
+#define PCIE_DBI_MSI_DATA_OFFSET      0x7cU
+
+/* xHCI GDMA MSI 描述符寄存器（Linux DTS xhci_msi = 0xb0000018） */
+#define USB_HOST_XHCI_MSI_DESC_ADDR   0xb0000018U
+
+#define USB_HOST_MSI_PAGE_SIZE        0x1000U
+
+#if DT_HAS_ALIAS(pcie2usbhost0)
+#define USB_HOST_MSI_CTRL_NUM 2U
+
+struct usb_host_msi_ctx {
+    uint64_t mapped_addr;
+};
+
+static struct usb_host_msi_ctx
+    usb_host_msi_ctx[USB_HOST_MSI_CTRL_NUM][PCIE_EP_FUNC_MAX];
+
+static const struct device *usb_host_pcie_epc(uint32_t pcie_id)
+{
+    if (pcie_id == 1U) {
+        return DEVICE_DT_GET(DT_NODELABEL(pcie1_ep));
+    }
+
+    return DEVICE_DT_GET(DT_NODELABEL(pcie0_ep));
+}
+
+static uint32_t usb_host_epc_pcie_id(const struct device *epc)
+{
+    if (epc == usb_host_pcie_epc(1U)) {
+        return 1U;
+    }
+
+    return 0U;
+}
+
+static struct usb_host_msi_ctx *usb_host_msi_ctx_get(
+    const struct device *epc, uint8_t function)
+{
+    return &usb_host_msi_ctx[usb_host_epc_pcie_id(epc)][function];
+}
+
+void usb_host_pcie_msi_en_process(uint32_t pcie_id, uint8_t function,
+                                  bool enable)
+{
+    struct usb_host_msi_ctx *ctx;
+    const struct device *epc;
+    uint32_t dbi_base;
+
+    if (pcie_id >= USB_HOST_MSI_CTRL_NUM || function >= PCIE_EP_FUNC_MAX) {
+        return;
+    }
+
+    ctx = &usb_host_msi_ctx[pcie_id][function];
+    epc = usb_host_pcie_epc(pcie_id);
+    dbi_base = (pcie_id == 1U) ? REG_PCIE1_DBI_BASE : REG_PCIE0_DBI_BASE;
+
+    if (enable) {
+        volatile uint64_t *gdma_desc =
+            (volatile uint64_t *)(uintptr_t)USB_HOST_XHCI_MSI_DESC_ADDR;
+        uint32_t dbi_func_base = dbi_base +
+            (uint32_t)function * PCIE_DBI_PF_STRIDE;
+        uint32_t msi_addr_low;
+        uint32_t msi_addr_high;
+        uint16_t msi_data;
+        uint64_t msi_addr;
+        uint64_t msi_page;
+        uint64_t mapped_addr = 0U;
+        uint32_t aligned_offset;
+        int mapped;
+
+        if (ctx->mapped_addr != 0U) {
+            pcie_ep_func_unmap_addr(epc, function, ctx->mapped_addr);
+            ctx->mapped_addr = 0U;
+        }
+
+        msi_addr_low = sys_read32(
+            (mm_reg_t)(dbi_func_base + PCIE_DBI_MSI_ADDR_LOW_OFFSET));
+        msi_addr_high = sys_read32(
+            (mm_reg_t)(dbi_func_base + PCIE_DBI_MSI_ADDR_HIGH_OFFSET));
+        msi_data = sys_read16(
+            (mm_reg_t)(dbi_func_base + PCIE_DBI_MSI_DATA_OFFSET));
+
+        msi_addr = ((uint64_t)msi_addr_high << 32) | msi_addr_low;
+        aligned_offset =
+            (uint32_t)(msi_addr & (USB_HOST_MSI_PAGE_SIZE - 1U));
+        msi_page = msi_addr & ~((uint64_t)USB_HOST_MSI_PAGE_SIZE - 1U);
+
+        mapped = pcie_ep_func_map_addr(epc, function, msi_page, &mapped_addr,
+                                       USB_HOST_MSI_PAGE_SIZE);
+        if (mapped != (int)USB_HOST_MSI_PAGE_SIZE) {
+            printk("xhci msi map addr %x%08x failed (%d)\n",
+                   msi_addr_high, msi_addr_low, mapped);
+            return;
+        }
+
+        ctx->mapped_addr = mapped_addr;
+        *gdma_desc =
+            ((uint64_t)(uint32_t)(mapped_addr + aligned_offset) << 32) |
+            msi_data;
+        printk("xhci msi addr %x%08x, data %x\n",
+               msi_addr_high, msi_addr_low, msi_data);
+    } else {
+        printk("xhci msi disable\n");
+        if (ctx->mapped_addr != 0U) {
+            pcie_ep_func_unmap_addr(epc, function, ctx->mapped_addr);
+            ctx->mapped_addr = 0U;
+        }
+    }
+}
+
+static void usb_host_xhci_msi_en_callback(uint8_t pcie_id, uint8_t function,
+                                          bool enable, void *arg)
+{
+    struct main_msg msg = {
+        .type = MAIN_MSG_PCIE_MSI_EN,
+        .pcie_id = pcie_id,
+        .function = function,
+        .enable = enable,
+    };
+
+    ARG_UNUSED(arg);
+
+    (void)k_msgq_put(&main_msgq, &msg, K_NO_WAIT);
+}
+
+static void usb_host_msi_ctx_init(const struct device *epc, uint8_t function)
+{
+    struct usb_host_msi_ctx *ctx = usb_host_msi_ctx_get(epc, function);
+
+    ctx->mapped_addr = 0U;
+}
+#else
+void usb_host_pcie_msi_en_process(uint32_t pcie_id, uint8_t function,
+                                  bool enable)
+{
+    ARG_UNUSED(pcie_id);
+    ARG_UNUSED(function);
+    ARG_UNUSED(enable);
+}
 #endif
 
 /*
@@ -363,6 +515,16 @@ void usb_init(void)
                                        USB_HOST_ATU_SIZE);
     if (ret != 0) {
         printk("usb_host: set outbound ATU failed (%d)\n", ret);
+        return;
+    }
+
+    usb_host_msi_ctx_init(epc, USB_HOST_FUNCTION);
+    ret = pcie_misc_register_msi_en_callback(usb_host_epc_pcie_id(epc),
+                                             USB_HOST_FUNCTION,
+                                             usb_host_xhci_msi_en_callback,
+                                             NULL);
+    if (ret != 0) {
+        printk("usb: register xhci msi callback failed (%d)\n", ret);
         return;
     }
 
