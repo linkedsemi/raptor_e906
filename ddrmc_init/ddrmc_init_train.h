@@ -57,3 +57,5 @@ void ddrphy_train_ddr5_wreye_UI_shift(u32 fn);
 void ddrphy_cs_cfg(u32 ddr_clk);
 void ddrphy_train_ddr5_cseye(u32 fn);
 void ddrphy_ddr5_train_cs_training(u32 train_phy,u32 core_num, u32 ddr_clk, u32 fn);
+void ddrphy_train_ddr5_ext_wrlvl();
+void ddrphy_train_ddr5_int_wrlvl();
