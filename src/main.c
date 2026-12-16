@@ -636,6 +636,28 @@ static void vga_init(void)
     ANA_PERIPH_SYS_CFG->VDAC_REG = 0xd0;
 }
 
+/*
+ * 每个 I3C IO 的驱动能力由 4 个 bit 组成（分别对应 IO_DS0~IO_DS3 寄存器，
+ * bit0~bit3），理论共 16 档。默认 0x2 = bit1（IO_DS1）置位，即上板验证过的 DS1。
+ */
+#define I3C_IO_DS_LEVEL    0x2U
+
+/*
+ * 所有 I3C IO（GPIOI/J/K/L，bank 2 全部 32 个 pin 承载 I3C0..15 的 SCL/SDA）
+ * 驱动能力统一按 ds 的 4 个 bit 配置：bit0->IO_DS0、bit1->IO_DS1、
+ * bit2->IO_DS2、bit3->IO_DS3（取值 0~15）。
+ * 默认对整组 GPIO 的驱动能力统一修改；这些 IO 不用于 I3C 功能时不改变
+ * pinmux/功能选择，仅调整驱动档位，不会产生影响。
+ */
+static void i3c_io_ds_init(uint32_t ds)
+{
+    ds &= 0xFU;
+    SYSC_AWO_CFG->IO_DS0[2] = (ds & 0x1U) ? 0xffffffffU : 0;
+    SYSC_AWO_CFG->IO_DS1[2] = (ds & 0x2U) ? 0xffffffffU : 0;
+    SYSC_AWO_CFG->IO_DS2[2] = (ds & 0x4U) ? 0xffffffffU : 0;
+    SYSC_AWO_CFG->IO_DS3[2] = (ds & 0x8U) ? 0xffffffffU : 0;
+}
+
 int main(void)
 {
     uint32_t token;
@@ -657,6 +679,9 @@ int main(void)
 
     // VGA(VP0)：PAD CFG VS/HS、VDAC 使能（VP0 时钟 DEGLITCH 已由 boot_ram 配置）
     vga_init();
+
+    // 所有 I3C IO 驱动能力统一配置（默认 DS1，与是否启用 I3C 功能无关）
+    i3c_io_ds_init(I3C_IO_DS_LEVEL);
 
     //2. 初始化和训练
     printk("step2 ddr init\n");
