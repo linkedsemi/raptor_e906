@@ -91,6 +91,10 @@
         host-map-addr-lo = <0x10000000>;
         mbox = <&mbox_mmbi>;
     };
+
+    aliases {
+        pcie2usbhost0 = &pcie0_epf1;
+    };
 };
 
 &pcie0_epf0 {

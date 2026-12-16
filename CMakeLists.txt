@@ -9,6 +9,7 @@ project(c908_boot)
 target_sources(app PRIVATE
   src/main.c
   src/pcie.c
+  src/usb.c
   ddrmc_init/ddrmc_init.c
   ddrmc_init/ddrmc_init_train.c
   ddrmc_init/ddrmc_common.c
