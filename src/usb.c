@@ -38,7 +38,10 @@
 #include "reg_base_addr.h"
 #include "reg_periph_sys.h"
 #include "reg_ana_periph_sys.h"
+#include "reg_cpu1_sys.h"
+#include "reg_pipe_sys.h"
 #include "field_manipulate.h"
+#include "raptor.h"
 
 #include "pcie.h"
 #include "main_msg.h"
@@ -76,8 +79,45 @@
 #if DT_HAS_ALIAS(pcie2usbhost0)
 #define USB_HOST_MSI_CTRL_NUM 2U
 
+/*
+ * 选择使用的 GDMA 控制器：REG_GDMA0_BASE / REG_GDMA1_BASE / REG_GDMA2_BASE
+ * （寄存器偏移各实例一致，参考 gmda_reg.xlsx）
+ */
+#ifndef USB_HOST_GDMA_BASE
+#define USB_HOST_GDMA_BASE REG_GDMA1_BASE
+#endif
+
+#if USB_HOST_GDMA_BASE == REG_GDMA0_BASE
+#define USB_HOST_GDMA_MODULE_EN (&CPU1_SYS_CFG->GDMA0_MODULE_EN)
+#elif USB_HOST_GDMA_BASE == REG_GDMA1_BASE
+#define USB_HOST_GDMA_MODULE_EN (&CPU1_SYS_CFG->GDMA1_MODULE_EN)
+#elif USB_HOST_GDMA_BASE == REG_GDMA2_BASE
+#define USB_HOST_GDMA_MODULE_EN (&PIPE_SYS_CFG->GDMA2_MODULE_EN)
+#else
+#error "unsupported USB_HOST_GDMA_BASE"
+#endif
+
+/* GDMA 寄存器偏移 */
+#define GDMA_CH01_CFG_OFFSET      0x004U
+#define GDMA_CH0_CTRL_OFFSET      0x100U
+#define GDMA_CH0_LLI_FLP_OFFSET   0x118U
+#define GDMA_DST_ADDR_MSK_OFFSET  0x34cU
+
+/* GDMA 通道触发的内中断号规则：sel = e906 IRQ 号 + 8 */
+#define GDMA_TRG_SEL_OFS          8U
+#define GDMA_CH0_TRG_EN_BIT       BIT(8)
+#define GDMA_CH0_TRG_SEL_MASK     0xffU
+#define GDMA_CH0_PARA_POS         10U
+#define GDMA_CH0_PARA_MASK        (0xfU << GDMA_CH0_PARA_POS)
+#define GDMA_CH0_CFG_VAL                                       \
+    (GDMA_CH0_TRG_EN_BIT |                                     \
+     ((((uint32_t)PERIPH_USB300_IRQn + GDMA_TRG_SEL_OFS) &     \
+       GDMA_CH0_TRG_SEL_MASK)) |                               \
+     (1U << GDMA_CH0_PARA_POS))
+
 struct usb_host_msi_ctx {
     uint64_t mapped_addr;
+    uint64_t *gdma_desc;
 };
 
 static struct usb_host_msi_ctx
@@ -101,12 +141,6 @@ static uint32_t usb_host_epc_pcie_id(const struct device *epc)
     return 0U;
 }
 
-static struct usb_host_msi_ctx *usb_host_msi_ctx_get(
-    const struct device *epc, uint8_t function)
-{
-    return &usb_host_msi_ctx[usb_host_epc_pcie_id(epc)][function];
-}
-
 void usb_host_pcie_msi_en_process(uint32_t pcie_id, uint8_t function,
                                   bool enable)
 {
@@ -123,10 +157,7 @@ void usb_host_pcie_msi_en_process(uint32_t pcie_id, uint8_t function,
     dbi_base = (pcie_id == 1U) ? REG_PCIE1_DBI_BASE : REG_PCIE0_DBI_BASE;
 
     if (enable) {
-        volatile uint64_t *gdma_desc =
-            (volatile uint64_t *)(uintptr_t)USB_HOST_XHCI_MSI_DESC_ADDR;
-        uint32_t dbi_func_base = dbi_base +
-            (uint32_t)function * PCIE_DBI_PF_STRIDE;
+        uint32_t dbi_func_base = dbi_base + function * PCIE_DBI_PF_STRIDE;
         uint32_t msi_addr_low;
         uint32_t msi_addr_high;
         uint16_t msi_data;
@@ -162,7 +193,7 @@ void usb_host_pcie_msi_en_process(uint32_t pcie_id, uint8_t function,
         }
 
         ctx->mapped_addr = mapped_addr;
-        *gdma_desc =
+        *ctx->gdma_desc =
             ((uint64_t)(uint32_t)(mapped_addr + aligned_offset) << 32) |
             msi_data;
         printk("xhci msi addr %x%08x, data %x\n",
@@ -191,12 +222,41 @@ static void usb_host_xhci_msi_en_callback(uint8_t pcie_id, uint8_t function,
     (void)k_msgq_put(&main_msgq, &msg, K_NO_WAIT);
 }
 
-static void usb_host_msi_ctx_init(const struct device *epc, uint8_t function)
+/* GDMA xHCI MSI 配置（参考 gdma配置.docx / gmda_reg.xlsx） */
+static void usb_host_gdma_xhci_msi_init(void)
 {
-    struct usb_host_msi_ctx *ctx = usb_host_msi_ctx_get(epc, function);
+    volatile uint32_t *lli =
+        (volatile uint32_t *)(uintptr_t)AXI2SRAM_128_BASE;
 
-    ctx->mapped_addr = 0U;
+    /* 0xb0000000 链表节点：VCMD / src=xhci msi desc / param=1 / next / dst */
+    lli[0] = 0x22cU;
+    lli[1] = USB_HOST_XHCI_MSI_DESC_ADDR;
+    lli[2] = 0x1U;
+    lli[3] = 0xb0000001U;
+    lli[4] = 0x0U;
+
+    /* GDMA 模块使能 */
+    *USB_HOST_GDMA_MODULE_EN = 0x1U;
+
+    /* 地址保护 mask：先写 1 使能配置，再写全 1 跳过地址保护检查 */
+    sys_write32(0x1U,
+                (mm_reg_t)(USB_HOST_GDMA_BASE + GDMA_DST_ADDR_MSK_OFFSET));
+    sys_write32(0xffffffffU,
+                (mm_reg_t)(USB_HOST_GDMA_BASE + GDMA_DST_ADDR_MSK_OFFSET));
+
+    /* Ch0 触发源配置：sel = PERIPH_USB300_IRQn + 8 = 0x57，ref_para=1 */
+    sys_write32(GDMA_CH0_CFG_VAL,
+                (mm_reg_t)(USB_HOST_GDMA_BASE + GDMA_CH01_CFG_OFFSET));
+
+    /* Ch0 链表起点 */
+    sys_write32(AXI2SRAM_128_BASE,
+                (mm_reg_t)(USB_HOST_GDMA_BASE + GDMA_CH0_LLI_FLP_OFFSET));
+
+    /* Ch0 启动：dma_lli_para_en/lli_list + channel enable */
+    sys_write32(0x03007701U,
+                (mm_reg_t)(USB_HOST_GDMA_BASE + GDMA_CH0_CTRL_OFFSET));
 }
+
 #else
 void usb_host_pcie_msi_en_process(uint32_t pcie_id, uint8_t function,
                                   bool enable)
@@ -518,7 +578,8 @@ void usb_init(void)
         return;
     }
 
-    usb_host_msi_ctx_init(epc, USB_HOST_FUNCTION);
+    usb_host_msi_ctx[0][USB_HOST_FUNCTION].mapped_addr = 0U;
+    usb_host_msi_ctx[0][USB_HOST_FUNCTION].gdma_desc = (void *)USB_HOST_XHCI_MSI_DESC_ADDR;
     ret = pcie_misc_register_msi_en_callback(usb_host_epc_pcie_id(epc),
                                              USB_HOST_FUNCTION,
                                              usb_host_xhci_msi_en_callback,
@@ -527,6 +588,8 @@ void usb_init(void)
         printk("usb: register xhci msi callback failed (%d)\n", ret);
         return;
     }
+
+    usb_host_gdma_xhci_msi_init();
 
     usb300_host_init();
 #else
