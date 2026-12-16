@@ -15,7 +15,6 @@ target_sources(app PRIVATE
   ddrmc_init/ddrmc_common.c
   ddrmc_init/ddrmc_ddr4_tmg_cfg.c
   src/sha384.c
-  peripheral/emmc_init.c
 )
 
 # libfdt：从 U-Boot scripts/dtc/libfdt 裁剪出的只读解析部分（FIT/ITB 解析用）。
