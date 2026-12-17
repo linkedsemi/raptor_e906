@@ -286,6 +286,7 @@ void pcie_msi_en_process(uint32_t pcie_id, uint8_t function, bool enable)
         uint64_t msi_addr;
         uint64_t msi_page;
         uint64_t mapped_addr = 0U;
+        uint32_t aligned_offset;
         int mapped;
 
         if (ctx->mapped_addr != 0U) {
@@ -301,6 +302,8 @@ void pcie_msi_en_process(uint32_t pcie_id, uint8_t function, bool enable)
             (mm_reg_t)(dbi_func_base + PCIE_DBI_MSI_DATA_OFFSET));
 
         msi_addr = ((uint64_t)msi_addr_high << 32) | msi_addr_low;
+        aligned_offset =
+            (uint32_t)(msi_addr & (PCIE_MSI_PAGE_SIZE - 1U));
         msi_page = msi_addr & ~((uint64_t)PCIE_MSI_PAGE_SIZE - 1U);
 
         mapped = pcie_ep_func_map_addr(epc, function, msi_page, &mapped_addr,
@@ -313,7 +316,7 @@ void pcie_msi_en_process(uint32_t pcie_id, uint8_t function, bool enable)
 
         ctx->mapped_addr = mapped_addr;
         *ctx->msi_data = msi_data;
-        *ctx->msi_addr = msi_addr;
+        *ctx->msi_addr = (uint32_t)(mapped_addr + aligned_offset);
         printk("pcie%u func %u msi addr 0x%x%08x, data %x\n",
                pcie_id, function, msi_addr_high, msi_addr_low, msi_data);
     } else {
