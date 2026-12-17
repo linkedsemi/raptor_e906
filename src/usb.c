@@ -72,8 +72,8 @@
 #define PCIE_DBI_MSI_ADDR_HIGH_OFFSET 0x78U
 #define PCIE_DBI_MSI_DATA_OFFSET      0x7cU
 
-/* AXI2SRAM_128_BASE 处 GDMA 链表节点与 xHCI MSI 描述符布局 */
-#define USB_HOST_GDMA_MSI_LAYOUT_ADDR AXI2SRAM_128_BASE
+/* 0xb0000000 处 GDMA 链表节点与 xHCI MSI 描述符布局 */
+#define USB_HOST_GDMA_MSI_LAYOUT_ADDR 0xb0000000
 /* xHCI GDMA MSI 描述符偏移（Linux DTS xhci_msi = 0xb0000018） */
 #define USB_HOST_XHCI_MSI_DESC_OFFSET 0x18U
 
@@ -87,7 +87,7 @@
  * （寄存器偏移各实例一致，参考 gmda_reg.xlsx）
  */
 #ifndef USB_HOST_GDMA_BASE
-#define USB_HOST_GDMA_BASE REG_GDMA1_BASE
+#define USB_HOST_GDMA_BASE REG_GDMA2_BASE
 #endif
 
 #if USB_HOST_GDMA_BASE == REG_GDMA0_BASE
@@ -134,7 +134,6 @@ struct usb_host_xhci_msi_desc {
     uint32_t addr; /* 0x1c: 搬运目标地址 */
 };
 
-/* AXI2SRAM_128_BASE 处完整布局：VCMD 节点 + 对齐填充 + MSI 描述符 */
 struct usb_host_gdma_msi_layout {
     struct usb_host_gdma_vcmd_node node; /* 0x00..0x13 */
     uint32_t reserved;                   /* 0x14..0x17: 对齐填充，硬件不使用 */
@@ -160,7 +159,6 @@ usb_host_gdma_msi_layout(void)
 
 struct usb_host_msi_ctx {
     uint64_t mapped_addr;
-    /* 指向 AXI2SRAM_128_BASE 处 GDMA 布局起始（偏移 0） */
     struct usb_host_gdma_msi_layout *gdma_desc;
 };
 
@@ -294,7 +292,7 @@ static void usb_host_gdma_xhci_msi_init(void)
                 (mm_reg_t)(USB_HOST_GDMA_BASE + GDMA_CH01_CFG_OFFSET));
 
     /* Ch0 链表起点 */
-    sys_write32(AXI2SRAM_128_BASE,
+    sys_write32((uint32_t)(uintptr_t)layout,
                 (mm_reg_t)(USB_HOST_GDMA_BASE + GDMA_CH0_LLI_FLP_OFFSET));
 
     /* Ch0 启动：dma_lli_para_en/lli_list + channel enable */
@@ -502,7 +500,7 @@ void usb300_host_init(void)
     PERIPH_SYS_CFG->USB300_HOST_CTRL =
         USB300_HOST_CTRL_PORTS |
         FIELD_BUILD(PERIPH_SYS_USB300_CFG_HOST_MSI_ENABLE, 1);
-
+    
     /* usb300_bme */
     PERIPH_SYS_CFG->USB300_OTHER_CTRL = USB300_OTHER_CTRL_VAL;
 
@@ -511,13 +509,6 @@ void usb300_host_init(void)
 
     /* usb300 axi addr for pcie */
     PERIPH_SYS_CFG->ADDR_HIGH2BIT_XOR_USB0 = USB300_AXI_ADDR_XOR_VAL;
-
-    /* DWC3 USB2 PHY / USB3 PIPE 接口配置 */
-    *gusb2phycfg0 = USB3_DWC3_GUSB2PHYCFG0_VAL;
-    *gusb3pipectl0 = USB3_DWC3_GUSB3PIPECTL0_VAL;
-
-    /* usb300 host mode */
-    dwc3_gctl_set_host_mode(gctl);
 
     /* cfg pipe bus data width */
     ANA_PERIPH_SYS_CFG->USB300_PHY_CTRL = USB300_PHY_CTRL_VAL;
@@ -528,6 +519,13 @@ void usb300_host_init(void)
 
     /* USB300 PHY_CTRL_1：TX_SYNC_EN=0 */
     ANA_PERIPH_SYS_CFG->USB300_PHY_CTRL_1 = 0U;
+
+    /* DWC3 USB2 PHY / USB3 PIPE 接口配置 */
+    *gusb2phycfg0 = USB3_DWC3_GUSB2PHYCFG0_VAL;
+    *gusb3pipectl0 = USB3_DWC3_GUSB3PIPECTL0_VAL;
+
+    /* usb300 host mode */
+    dwc3_gctl_set_host_mode(gctl);
 }
 
 void usb301_host_init(void)
@@ -638,6 +636,7 @@ void usb_init(void)
     usb_host_gdma_xhci_msi_init();
 
     usb300_host_init();
+
 #else
     /* 未定义 pcie2usbhost0 别名：不做 outbound ATU 与 USB300 host 初始化 */
 #endif
