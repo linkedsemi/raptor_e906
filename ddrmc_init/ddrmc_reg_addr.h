@@ -44,6 +44,7 @@
 #define PARM_DDRMC_CFG17_ADDR                                 0xc4   
 #define PARM_DDRMC_CFG18_ADDR                                 0xc8   
 #define PARM_DDRMC_CFG19_ADDR                                 0xcc   
+#define PARM_DDRMC_CFG20_ADDR                                 0xd0   
 #define PARM_DDRMC_CFG21_ADDR                                 0xd4   
 #define PARM_DDRMC_CFG22_ADDR                                 0xd8   
 #define PARM_DDRMC_CFG23_ADDR                                 0xdc   
@@ -58,6 +59,7 @@
 #define PARM_DDRMC_CFG32_ADDR                                 0x100  
 #define PARM_DDRMC_CFG33_ADDR                                 0x104  
 #define PARM_DDRMC_CFG34_ADDR                                 0x108  
+#define PARM_DDRMC_CFG35_ADDR                                 0x10c
 #define PARM_DDRMC_INTR_STS_ADDR                              0x110  
 #define PARM_DDRMC_INTR_MASK_ADDR                             0x114  
 #define PARM_DDRMC_INTR_SET_ADDR                              0x118  
@@ -74,6 +76,7 @@
 #define PARM_PSRAMC_CFG5_ADDR                                 0x144
 #define PARM_PSRAMC_CFG6_ADDR                                 0x148
 #define PARM_PSRAMC_CFG7_ADDR                                 0x14c
+#define PARM_DDRMC_IE_BLK_CFG_ADDR                            0x160
 #define PARM_DDRMC_TMG0_F0_ADDR                               0x180  
 #define PARM_DDRMC_TMG1_F0_ADDR                               0x184  
 #define PARM_DDRMC_TMG2_F0_ADDR                               0x188  

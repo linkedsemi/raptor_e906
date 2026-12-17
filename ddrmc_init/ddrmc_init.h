@@ -18,6 +18,10 @@
 //bist test configuration by customer
 #define bist_test_type 0    //0:WRC  1:WO  2:RO
 
+#define pll_skew_shift
+
+#define inline_ecc_open_en
+
 //eyeScan test configuragion by customer
 
 //loopback test configuration by customer
@@ -602,7 +606,7 @@ enum BIST_MODE
 
 //USER PATTERN
 #define	BIST_DATA_00_PATTERN		0xFFFFFFFF 
-#define	BIST_DATA_01_PATTERN		0x00000000 
+#define	BIST_DATA_01_PATTERN		0x00000001 //ecc check
 #define	BIST_DATA_02_PATTERN		0xFFFFFFFF 
 #define	BIST_DATA_03_PATTERN		0x00000000 
 #define	BIST_DATA_04_PATTERN		0x00000000 
@@ -666,6 +670,7 @@ int dram_bist_test(u32 start,u32 size, u32 bl);
 void ddrmc_mrw(DRAM_MR_TYPE_E mr_num, DRAM_CS_TYPE_E cs_num, u32 mr_data);
 void ddrmc_twr(DRAM_CS_TYPE_E cs_num);
 int loopback_test();
+int bist_test();
 
 #endif
 

@@ -102,6 +102,15 @@ u32 lfsr_mode_pattern[] =
 
 void ddrphy_dll_cnt_print()
 {
+	//dll_cnt_clear
+	reg_bit_set(DDRPHY_AC0_(PARM_DDRPHY_AC_TMG0_F0_ADDR),3,1,1);
+	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG0_F0_ADDR),3,1,1);
+	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG0_F0_ADDR),3,1,1);
+	wait_us(1);
+	reg_bit_set(DDRPHY_AC0_(PARM_DDRPHY_AC_TMG0_F0_ADDR),3,1,0);
+	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG0_F0_ADDR),3,1,0);
+	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG0_F0_ADDR),3,1,0);
+
 	DDR_DBG_PRINT("\r\nac0 dll cnt:");
 	print_hex(__raw_readl(DDRPHY_AC0_(PARM_DDRPHY_AC_TMG0_F0_ADDR)));
 	//print_hex(__raw_readl(DDRPHY_AC0_(PARM_DDRPHY_AC_STS0_ADDR)));
@@ -172,6 +181,94 @@ void ddrphy_dll_cnt_print()
 	
 }
 
+void inline_ecc_init(){
+__raw_writel(DDRMC_0_(PARM_DDRMC_CFG33_ADDR),0x800);// axc addr high
+reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG19_ADDR),9, 1,0x1); //rmw wr all
+reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG19_ADDR),16, 8,0x1); //ecc ce threhold
+reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG20_ADDR),23, 1,0x0); //ie mode
+reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG20_ADDR),12, 8,0x8); //blk idle time
+reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG20_ADDR),11, 1,0x0); //region other
+reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG20_ADDR),4, 7,0x7f); //prot enable
+reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG20_ADDR),2, 2,0x0); //ie granu
+reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG20_ADDR),24, 1,0x1); //blk cmd en
+__raw_writel(DDRMC_0_(PARM_DDRMC_IE_BLK_CFG_ADDR),0x0);// blk cmd num to all
+reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG34_ADDR),6, 6,0x1c); //ie space 0
+reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG34_ADDR),18, 6,0x1c); //ie space 1
+reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG35_ADDR),0, 16,0x0); //blk addr start0
+reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG35_ADDR),16, 16,0x100); //blk addr start1
+}
+
+void inline_ecc_check(){
+	
+	//关ecc，插入一个错
+	__raw_writel(DDRPHY_DQ0_(PARM_DDRPHY_DS0_CFG1_ADDR),0x67583211); //pinmux bit0 to bit1，默认值 0x67583210
+	reg_bit_set(DDRMC_0_(0x11c),0,2,0x3);//clear ecc
+	wait_us(1);
+	reg_bit_set(DDRMC_0_(0x11c),0,2,0x0);
+
+	//关ecc，应该bist fail 1bit，
+	dram_bist_test(0,5,0);
+	//ecc intr sts没有工作，检测不到错误，读出来是0
+	DDR_DBG_PRINT("\r\ninline_ecc_intr_sts: ");
+	print_hex(__raw_readl(DDRMC_0_(0x110)));
+
+	
+	reg_bit_set(DDRMC_0_(0x11c),0,2,0x3);//clear ecc
+	wait_us(1);
+	reg_bit_set(DDRMC_0_(0x11c),0,2,0x0);
+
+	//开ecc，插入的bit还在
+	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG20_ADDR),0, 1,0x1); //inline ecc en	
+	//因为开了ecc，有一个bit错，可以纠正回来，bist pass，
+	dram_bist_test(0,5,0);
+	//ecc intr sts能检测到ce=1(1个错)，ue=0(没有2个及以上错误)，
+	DDR_DBG_PRINT("\r\ninline_ecc_intr_sts: ");
+	print_hex(__raw_readl(DDRMC_0_(0x110)));	
+
+	//pinmux回到默认值
+	__raw_writel(DDRPHY_DQ0_(PARM_DDRPHY_DS0_CFG1_ADDR),DQ_BIT_IN_PATTERN_DS0);		
+}
+
+void inline_ecc_open(){
+#ifdef inline_ecc_open_en
+
+	//bist all space load 0
+	reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_CTRL0_ADDR), 2, 1, 0x1);//rf_train_enable
+	u32 i = 0;
+	__raw_writel(DDRMC_BIST_(PARM_DDRMC_BIST_CTRL0_ADDR),0x0);
+	//bist enable
+	reg_bit_set(DDRMC_BIST_(PARM_DDRMC_BIST_CTRL0_ADDR), 0, 1, 0x1);
+	//bist_mode, 2'b00:write 2'01 read, 2'b10 all read after all write 2'b11 one read after one write
+	reg_bit_set(DDRMC_BIST_(PARM_DDRMC_BIST_CTRL0_ADDR), 4, 2, 0x2);
+	//bist_data_pattern_mode, 2'b00:user data pattern, 2'b01:sipi data pattern, 2'b10:lfsr data pattern
+	reg_bit_set(DDRMC_BIST_(PARM_DDRMC_BIST_CTRL0_ADDR), 8, 2, 0x0);
+	//bist_burst_length
+	reg_bit_set(DDRMC_BIST_(PARM_DDRMC_BIST_CTRL0_ADDR), 12, 4,7);
+	//bist_data_size, 3'b000:byte, 3'b001:half word, 3'b010:word, 3'b011:two words, 3'b100:four words, 3'b101:eight words
+	reg_bit_set(DDRMC_BIST_(PARM_DDRMC_BIST_CTRL0_ADDR), 20, 3, 5);
+	//bist_write_outstanding_en/bist_read_outstanding_en
+	reg_bit_set(DDRMC_BIST_(PARM_DDRMC_BIST_CTRL0_ADDR), 24, 2, 0x3);
+	//bist_trans_num
+	__raw_writel(DDRMC_BIST_(PARM_DDRMC_BIST_CTRL2_ADDR), 0x800000);
+	//bist_start_addr
+	__raw_writel(DDRMC_BIST_(PARM_DDRMC_BIST_CTRL3_ADDR), 0x0);
+	
+	for(i = 0; i < 32; i++)
+	{
+		__raw_writel(DDRMC_BIST_(PARM_DDRMC_BIST_DATA0_ADDR+i*4),0x0);
+	}
+	bist_test();
+	reg_bit_set(DDRMC_TRAIN_(PARM_DDRMC_TRAIN_CTRL0_ADDR), 2, 1, 0x0);//rf_train_enable
+
+	// for(int key=0;key<100;key++){
+	// 	print_hex((0xc0000000)+(key*4));
+	// 	print_hex(__raw_readl(0xc0000000+key*4));  
+	// 	DDR_DBG_PRINT("\r\n");
+	// }
+
+	reg_bit_set(DDRMC_0_(PARM_DDRMC_CFG20_ADDR),0, 1,0x1); //inline ecc en	
+#endif
+}
 
 void ddrmc_freq_sel_search(u32 ddr_clk,u32* fn)
 {
@@ -611,6 +708,9 @@ void ddrmc_basic_set()
 	ddrmc_interleave_init();
 	//ddrmc qos set
 	ddrmc_qos_set();
+
+	inline_ecc_init();
+
 }
 
 void ddrphy_timing_fn()
@@ -1663,9 +1763,9 @@ void loopback_dq_0_test(u32 external_lb, u32 byte_en, u32 dl_value)
 		print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS0_TMG1_F0_ADDR)));
 		print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_DS1_TMG1_F0_ADDR)));
 	}
-	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_LB_CTRL0_ADDR), 4, 2, 0x0);//disable
-	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_LB_CTRL0_ADDR), 4, 2, 0x2);//clear
-	reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_LB_CTRL0_ADDR), 4, 2, 0x0);//disable
+	// reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_LB_CTRL0_ADDR), 4, 2, 0x0);//disable
+	// reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_LB_CTRL0_ADDR), 4, 2, 0x2);//clear
+	// reg_bit_set(DDRPHY_DQ0_(PARM_DDRPHY_LB_CTRL0_ADDR), 4, 2, 0x0);//disable
 }
 
 void loopback_dq_1_test(u32 external_lb, u32 byte_en, u32 dl_value)
@@ -1801,6 +1901,71 @@ void dram_init(u32 ddr_clk,u32 fn)
 	ddrphy_train_soft_update_dq();
 
 	loopback_test();  //for ate test
+
+	
+#ifdef pll_skew_shift
+	__raw_writel(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG11_F0_ADDR),0x306e1426);
+	__raw_writel(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG12_F0_ADDR),0xC8000d00);
+	ddrphy_pll_io_set(fn);		
+
+	DDR_DBG_PRINT("\r\n DDR_PLL_GEN_TMG11/12: ");
+	print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG11_F0_ADDR)));
+	print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG12_F0_ADDR)));
+
+	loopback_dq_0_test(0x0, 0x3, 0x80);	
+
+	if (((__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_LB_RES0_ADDR)) >> 8) & 0x3) == 0x0){			
+		__raw_writel(DDRPHY_DQ0_(PARM_DDRPHY_LB_CTRL0_ADDR), 0x0);//rf_lb
+		ddrphy_soft_reset();
+		ddrphy_timing_fn();//ddrphy timing fn
+		ddrphy_basic_set();
+		ddrphy_soft_release();
+		__raw_writel(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG11_F0_ADDR),0x306e1426);
+		__raw_writel(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG12_F0_ADDR),0xf8000d00);
+		ddrphy_pll_io_set(fn);
+
+		DDR_DBG_PRINT("\r\n DDR_PLL_GEN_TMG11/12: ");
+		print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG11_F0_ADDR)));
+		print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG12_F0_ADDR)));
+	
+		// ddrphy_master_dll_lock(fn);	
+		ddrphy_train_soft_update_ac();
+		ddrphy_train_soft_update_dq();
+	}
+	else{		
+		DDR_DBG_PRINT("\r\n ignore fail and invert_ddr_pll_config");
+		__raw_writel(DDRPHY_DQ0_(PARM_DDRPHY_LB_CTRL0_ADDR), 0x0);//rf_lb
+		__raw_writel(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG11_F0_ADDR),0x306d1426);
+		__raw_writel(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG12_F0_ADDR),0xc3000d00);
+		ddrphy_pll_io_set(fn);	
+
+		DDR_DBG_PRINT("\r\n DDR_PLL_GEN_TMG11/12: ");
+		print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG11_F0_ADDR)));
+		print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG12_F0_ADDR)));
+	
+		loopback_dq_0_test(0x0, 0x3, 0x80);
+		if(((__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_LB_RES0_ADDR)) >> 8) & 0x3) == 0x0){	
+		__raw_writel(DDRPHY_DQ0_(PARM_DDRPHY_LB_CTRL0_ADDR), 0x0);//rf_lb	
+			ddrphy_soft_reset();
+			ddrphy_timing_fn();//ddrphy timing fn
+			ddrphy_basic_set();
+			ddrphy_soft_release();
+			__raw_writel(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG11_F0_ADDR),0x306d1426);
+			__raw_writel(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG12_F0_ADDR),0xc7000d00);
+			ddrphy_pll_io_set(fn);
+
+			DDR_DBG_PRINT("\r\n DDR_PLL_GEN_TMG11/12: ");
+			print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG11_F0_ADDR)));
+			print_hex(__raw_readl(DDRPHY_DQ0_(PARM_DDRPHY_GEN_TMG12_F0_ADDR)));
+	
+			// ddrphy_master_dll_lock(fn);	
+			ddrphy_train_soft_update_ac();
+			ddrphy_train_soft_update_dq();
+		}
+	}
+
+	ddrphy_pinmux_set();
+#endif
 
 	//step7:dram power sequence
 	DDR_DBG_PRINT("\r\nstep7\r\n");
@@ -2560,8 +2725,8 @@ int dram_bist_test(u32 start, u32 size, u32 bl)
 	u32 trans_num;
 	u32 bist_result = 0;
 	int ret = 0;
-//	trans_num = 0xfffffe;//512x16 all memory space
-//	trans_num = 0x7ffffe;//256x16 all memory space
+	//all memory=trans_num*(2^size)*(bl+1)
+//	trans_num = 0x7ffffe;//2GB all memory space
 	trans_num = 0xfffe;
    // if (start == 1) {
 //	     bist_addr = 0x20000000; //dram_info.cs1_size};
@@ -2742,9 +2907,15 @@ void sdram_init()
 //		//print_hex(__raw_readl(DDRMC_0_(PARM_DDRMC_CFG32_ADDR)));//mrr, temp sensor
 	}
 // }
-	}}
+	}
+}
+
 	DDR_DBG_PRINT("\r\ndram_bist_test over\r\n");
 #endif
+
+	// inline_ecc_check();	
+	inline_ecc_open();
+
 
 	ddrmc_lock();
 }
