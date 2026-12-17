@@ -33,6 +33,7 @@
 #include <zephyr/drivers/pcie/endpoint/pcie_ep_func.h>
 #include <zephyr/sys/printk.h>
 #include <zephyr/sys/sys_io.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "reg_base_addr.h"
@@ -71,8 +72,10 @@
 #define PCIE_DBI_MSI_ADDR_HIGH_OFFSET 0x78U
 #define PCIE_DBI_MSI_DATA_OFFSET      0x7cU
 
-/* xHCI GDMA MSI 描述符寄存器（Linux DTS xhci_msi = 0xb0000018） */
-#define USB_HOST_XHCI_MSI_DESC_ADDR   0xb0000018U
+/* AXI2SRAM_128_BASE 处 GDMA 链表节点与 xHCI MSI 描述符布局 */
+#define USB_HOST_GDMA_MSI_LAYOUT_ADDR AXI2SRAM_128_BASE
+/* xHCI GDMA MSI 描述符偏移（Linux DTS xhci_msi = 0xb0000018） */
+#define USB_HOST_XHCI_MSI_DESC_OFFSET 0x18U
 
 #define USB_HOST_MSI_PAGE_SIZE        0x1000U
 
@@ -115,9 +118,50 @@
        GDMA_CH0_TRG_SEL_MASK)) |                               \
      (1U << GDMA_CH0_PARA_POS))
 
+/* GDMA VCMD 节点字段（参考 gdma配置.docx 的 VCMD node 表） */
+struct usb_host_gdma_vcmd_node {
+    uint32_t vcmd;         /* 0x00: trans_width[31:6]|dst_inc[5]|dst_trans_dis[4]|
+                            *       src_inc[3]|src_trans_dis[2]|dma_rd[0] */
+    uint32_t src_addr;     /* 0x04: DMA 源地址 */
+    uint32_t param;        /* 0x08: [3:0] 节点参数，与通道参考参数比较 */
+    uint32_t lnk_lst_rval; /* 0x0c: [31:4] 下一节点地址(128-bit 对齐)，[0] param_skp */
+    uint32_t ds_addr;      /* 0x10: DMA 目的地址（仅 DMA write 使用） */
+};
+
+/* GDMA 从 0xb0000018 读取的 xHCI MSI 64 位描述符 */
+struct usb_host_xhci_msi_desc {
+    uint32_t data; /* 0x18: MSI data */
+    uint32_t addr; /* 0x1c: 搬运目标地址 */
+};
+
+/* AXI2SRAM_128_BASE 处完整布局：VCMD 节点 + 对齐填充 + MSI 描述符 */
+struct usb_host_gdma_msi_layout {
+    struct usb_host_gdma_vcmd_node node; /* 0x00..0x13 */
+    uint32_t reserved;                   /* 0x14..0x17: 对齐填充，硬件不使用 */
+    struct usb_host_xhci_msi_desc desc;  /* 0x18..0x1f */
+};
+
+BUILD_ASSERT(sizeof(struct usb_host_gdma_vcmd_node) == 0x14U,
+             "unexpected VCMD node size");
+BUILD_ASSERT(offsetof(struct usb_host_gdma_msi_layout, reserved) == 0x14U,
+             "unexpected GDMA reserved offset");
+BUILD_ASSERT(offsetof(struct usb_host_gdma_msi_layout, desc) ==
+                 USB_HOST_XHCI_MSI_DESC_OFFSET,
+             "xHCI MSI descriptor must be at offset 0x18");
+BUILD_ASSERT(sizeof(struct usb_host_gdma_msi_layout) == 0x20U,
+             "unexpected GDMA MSI layout size");
+
+static inline struct usb_host_gdma_msi_layout *
+usb_host_gdma_msi_layout(void)
+{
+    return (struct usb_host_gdma_msi_layout *)(uintptr_t)
+        USB_HOST_GDMA_MSI_LAYOUT_ADDR;
+}
+
 struct usb_host_msi_ctx {
     uint64_t mapped_addr;
-    uint64_t *gdma_desc;
+    /* 指向 AXI2SRAM_128_BASE 处 GDMA 布局起始（偏移 0） */
+    struct usb_host_gdma_msi_layout *gdma_desc;
 };
 
 static struct usb_host_msi_ctx
@@ -193,9 +237,8 @@ void usb_host_pcie_msi_en_process(uint32_t pcie_id, uint8_t function,
         }
 
         ctx->mapped_addr = mapped_addr;
-        *ctx->gdma_desc =
-            ((uint64_t)(uint32_t)(mapped_addr + aligned_offset) << 32) |
-            msi_data;
+        ctx->gdma_desc->desc.data = msi_data;
+        ctx->gdma_desc->desc.addr = (uint32_t)(mapped_addr + aligned_offset);
         printk("xhci msi addr %x%08x, data %x\n",
                msi_addr_high, msi_addr_low, msi_data);
     } else {
@@ -225,15 +268,17 @@ static void usb_host_xhci_msi_en_callback(uint8_t pcie_id, uint8_t function,
 /* GDMA xHCI MSI 配置（参考 gdma配置.docx / gmda_reg.xlsx） */
 static void usb_host_gdma_xhci_msi_init(void)
 {
-    volatile uint32_t *lli =
-        (volatile uint32_t *)(uintptr_t)AXI2SRAM_128_BASE;
+    struct usb_host_gdma_msi_layout *layout =
+        usb_host_gdma_msi_layout();
 
     /* 0xb0000000 链表节点：VCMD / src=xhci msi desc / param=1 / next / dst */
-    lli[0] = 0x22cU;
-    lli[1] = USB_HOST_XHCI_MSI_DESC_ADDR;
-    lli[2] = 0x1U;
-    lli[3] = 0xb0000001U;
-    lli[4] = 0x0U;
+    layout->node.vcmd = 0x22cU;
+    layout->node.src_addr =
+        (uint32_t)((uintptr_t)layout +
+                   offsetof(struct usb_host_gdma_msi_layout, desc));
+    layout->node.param = 0x1U;
+    layout->node.lnk_lst_rval = (uint32_t)(uintptr_t)layout | 0x1U;
+    layout->node.ds_addr = 0x0U;
 
     /* GDMA 模块使能 */
     *USB_HOST_GDMA_MODULE_EN = 0x1U;
@@ -579,7 +624,8 @@ void usb_init(void)
     }
 
     usb_host_msi_ctx[0][USB_HOST_FUNCTION].mapped_addr = 0U;
-    usb_host_msi_ctx[0][USB_HOST_FUNCTION].gdma_desc = (void *)USB_HOST_XHCI_MSI_DESC_ADDR;
+    usb_host_msi_ctx[0][USB_HOST_FUNCTION].gdma_desc =
+        usb_host_gdma_msi_layout();
     ret = pcie_misc_register_msi_en_callback(usb_host_epc_pcie_id(epc),
                                              USB_HOST_FUNCTION,
                                              usb_host_xhci_msi_en_callback,
