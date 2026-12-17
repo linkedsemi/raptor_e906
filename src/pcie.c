@@ -21,9 +21,13 @@
  */
 #include <errno.h>
 #include <zephyr/kernel.h>
+#include <zephyr/device.h>
+#include <zephyr/devicetree.h>
 #include <zephyr/init.h>
 #include <zephyr/irq.h>
+#include <zephyr/drivers/pcie/endpoint/pcie_ep_func.h>
 #include <zephyr/sys/printk.h>
+#include <zephyr/sys/sys_io.h>
 #include <stdint.h>
 
 #include "reg_base_addr.h"
@@ -32,6 +36,7 @@
 #include "field_manipulate.h"
 
 #include "pcie.h"
+#include "main_msg.h"
 
 /* ---- ANA_PIPE PCIe PHY 控制寄存器（0xa0000000 + 0x40/0x48） ---- */
 #define ANA_PIPE_PCIE0_PHY_CTRL_ADDR (REG_TOP_SYS_CFG0_ANA_PIPE_BASE + 0x40U)
@@ -139,6 +144,17 @@ void pcie_ep_init(void)
 #define PCIE_MISC_CTRL_NUM 2U
 #define PCIE_MISC_FUNC_NUM 8U
 
+/* PCIe DBI 每个 PF（function）的寄存器块偏移为 0x10000 */
+#define PCIE_DBI_PF_STRIDE            0x10000U
+
+/* PCIe DBI MSI 寄存器偏移（参考 pcie01_report：
+ * PF0 为 0x74/0x78/0x7c，PF1 为 0x10074/0x10078/0x1007c） */
+#define PCIE_DBI_MSI_ADDR_LOW_OFFSET  0x74U
+#define PCIE_DBI_MSI_ADDR_HIGH_OFFSET 0x78U
+#define PCIE_DBI_MSI_DATA_OFFSET      0x7cU
+
+#define PCIE_MSI_PAGE_SIZE            0x1000U
+
 struct pcie_misc_msi_en_cb {
     pcie_misc_msi_en_callback_t cb;
     void *arg;
@@ -146,6 +162,15 @@ struct pcie_misc_msi_en_cb {
 
 static struct pcie_misc_msi_en_cb
     pcie_misc_msi_en_cbs[PCIE_MISC_CTRL_NUM][PCIE_MISC_FUNC_NUM];
+
+struct pcie_msi_ctx {
+    uint64_t mapped_addr;
+    uint32_t *msi_data;
+    uint32_t *msi_addr;
+};
+
+static struct pcie_msi_ctx
+    pcie_msi_ctx[PCIE_MISC_CTRL_NUM][PCIE_MISC_FUNC_NUM];
 
 int pcie_misc_register_msi_en_callback(uint32_t pcie_id, uint8_t function,
                                        pcie_misc_msi_en_callback_t cb, void *arg)
@@ -158,6 +183,146 @@ int pcie_misc_register_msi_en_callback(uint32_t pcie_id, uint8_t function,
     pcie_misc_msi_en_cbs[pcie_id][function].cb = cb;
 
     return 0;
+}
+
+static const struct device *pcie_msi_epc(uint32_t pcie_id)
+{
+    if (pcie_id == 1U) {
+        return DEVICE_DT_GET(DT_NODELABEL(pcie1_ep));
+    }
+
+    return DEVICE_DT_GET(DT_NODELABEL(pcie0_ep));
+}
+
+static int pcie_msi_epc_pcie_id(const struct device *epc, uint32_t *pcie_id)
+{
+    if (epc == NULL || pcie_id == NULL) {
+        return -EINVAL;
+    }
+
+    if (epc == pcie_msi_epc(1U)) {
+        *pcie_id = 1U;
+        return 0;
+    }
+
+    if (epc == pcie_msi_epc(0U)) {
+        *pcie_id = 0U;
+        return 0;
+    }
+
+    return -EINVAL;
+}
+
+static void pcie_msi_en_callback(uint8_t pcie_id, uint8_t function,
+                                 bool enable, void *arg)
+{
+    struct main_msg msg = {
+        .type = MAIN_MSG_PCIE_MSI_EN,
+        .pcie_id = pcie_id,
+        .function = function,
+        .enable = enable,
+    };
+
+    ARG_UNUSED(arg);
+
+    (void)k_msgq_put(&main_msgq, &msg, K_NO_WAIT);
+}
+
+int pcie_msi_en_register(const struct device *epc, uint8_t function,
+                         uint32_t *msi_data, uint32_t *msi_addr)
+{
+    struct pcie_msi_ctx *ctx;
+    uint32_t pcie_id;
+    int ret;
+
+    if (function >= PCIE_MISC_FUNC_NUM || msi_data == NULL ||
+        msi_addr == NULL) {
+        return -EINVAL;
+    }
+
+    ret = pcie_msi_epc_pcie_id(epc, &pcie_id);
+    if (ret != 0) {
+        return ret;
+    }
+
+    ctx = &pcie_msi_ctx[pcie_id][function];
+    ctx->mapped_addr = 0U;
+    ctx->msi_data = msi_data;
+    ctx->msi_addr = msi_addr;
+
+    ret = pcie_misc_register_msi_en_callback(pcie_id, function,
+                                             pcie_msi_en_callback, NULL);
+    if (ret != 0) {
+        ctx->msi_data = NULL;
+        ctx->msi_addr = NULL;
+    }
+
+    return ret;
+}
+
+void pcie_msi_en_process(uint32_t pcie_id, uint8_t function, bool enable)
+{
+    struct pcie_msi_ctx *ctx;
+    const struct device *epc;
+    uint32_t dbi_base;
+
+    if (pcie_id >= PCIE_MISC_CTRL_NUM || function >= PCIE_MISC_FUNC_NUM) {
+        return;
+    }
+
+    ctx = &pcie_msi_ctx[pcie_id][function];
+    if (ctx->msi_data == NULL || ctx->msi_addr == NULL) {
+        return;
+    }
+
+    epc = pcie_msi_epc(pcie_id);
+    dbi_base = (pcie_id == 1U) ? REG_PCIE1_DBI_BASE : REG_PCIE0_DBI_BASE;
+
+    if (enable) {
+        uint32_t dbi_func_base = dbi_base + function * PCIE_DBI_PF_STRIDE;
+        uint32_t msi_addr_low;
+        uint32_t msi_addr_high;
+        uint16_t msi_data;
+        uint64_t msi_addr;
+        uint64_t msi_page;
+        uint64_t mapped_addr = 0U;
+        int mapped;
+
+        if (ctx->mapped_addr != 0U) {
+            pcie_ep_func_unmap_addr(epc, function, ctx->mapped_addr);
+            ctx->mapped_addr = 0U;
+        }
+
+        msi_addr_low = sys_read32(
+            (mm_reg_t)(dbi_func_base + PCIE_DBI_MSI_ADDR_LOW_OFFSET));
+        msi_addr_high = sys_read32(
+            (mm_reg_t)(dbi_func_base + PCIE_DBI_MSI_ADDR_HIGH_OFFSET));
+        msi_data = sys_read16(
+            (mm_reg_t)(dbi_func_base + PCIE_DBI_MSI_DATA_OFFSET));
+
+        msi_addr = ((uint64_t)msi_addr_high << 32) | msi_addr_low;
+        msi_page = msi_addr & ~((uint64_t)PCIE_MSI_PAGE_SIZE - 1U);
+
+        mapped = pcie_ep_func_map_addr(epc, function, msi_page, &mapped_addr,
+                                       PCIE_MSI_PAGE_SIZE);
+        if (mapped != (int)PCIE_MSI_PAGE_SIZE) {
+            printk("pcie%u func %u msi map addr 0x%x%08x failed (%d)\n",
+                   pcie_id, function, msi_addr_high, msi_addr_low, mapped);
+            return;
+        }
+
+        ctx->mapped_addr = mapped_addr;
+        *ctx->msi_data = msi_data;
+        *ctx->msi_addr = msi_addr;
+        printk("pcie%u func %u msi addr 0x%x%08x, data %x\n",
+               pcie_id, function, msi_addr_high, msi_addr_low, msi_data);
+    } else {
+        printk("pcie%u func %u msi disable\n", pcie_id, function);
+        if (ctx->mapped_addr != 0U) {
+            pcie_ep_func_unmap_addr(epc, function, ctx->mapped_addr);
+            ctx->mapped_addr = 0U;
+        }
+    }
 }
 
 /* PCIE0/PCIE1 的 misc 中断寄存器字段布局相同 */

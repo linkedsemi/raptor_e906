@@ -1,6 +1,7 @@
 #ifndef PCIE_EP_INIT_H_
 #define PCIE_EP_INIT_H_
 
+#include <zephyr/device.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -38,6 +39,21 @@ typedef void (*pcie_misc_msi_en_callback_t)(uint8_t pcie_id, uint8_t function,
  */
 int pcie_misc_register_msi_en_callback(uint32_t pcie_id, uint8_t function,
                                        pcie_misc_msi_en_callback_t cb, void *arg);
+
+/*
+ * 为指定 PCIe EPC 的 function 注册 MSI 上下文和 cfg_msi_en 回调。
+ * msi_data/msi_addr 指向保存 MSI data 和地址的目标位置。
+ * 返回 0 成功，-EINVAL 参数非法。
+ */
+int pcie_msi_en_register(const struct device *epc, uint8_t function,
+                         uint32_t *msi_data, uint32_t *msi_addr);
+
+/*
+ * 处理 PCIe function 的 cfg_msi_en 变化：
+ * enable=1 映射 host MSI 页并更新注册的 MSI data/address；
+ * enable=0 解除映射。
+ */
+void pcie_msi_en_process(uint32_t pcie_id, uint8_t function, bool enable);
 
 #ifdef __cplusplus
 }

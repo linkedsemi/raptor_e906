@@ -706,8 +706,7 @@ int main(void)
             printk("boot done, back to wait\n");
             break;
         case MAIN_MSG_PCIE_MSI_EN:
-            usb_host_pcie_msi_en_process(msg.pcie_id, msg.function,
-                                         msg.enable);
+            pcie_msi_en_process(msg.pcie_id, msg.function, msg.enable);
             break;
         default:
             printk("unknown main msg type %u\n", msg.type);
