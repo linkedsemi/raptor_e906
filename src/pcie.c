@@ -155,35 +155,16 @@ void pcie_ep_init(void)
 
 #define PCIE_MSI_PAGE_SIZE            0x1000U
 
-struct pcie_misc_msi_en_cb {
-    pcie_misc_msi_en_callback_t cb;
-    void *arg;
-};
-
-static struct pcie_misc_msi_en_cb
-    pcie_misc_msi_en_cbs[PCIE_MISC_CTRL_NUM][PCIE_MISC_FUNC_NUM];
-
 struct pcie_msi_ctx {
     uint64_t mapped_addr;
     uint32_t *msi_data;
     uint32_t *msi_addr;
+    pcie_msi_en_callback_t cb;
+    void *arg;
 };
 
 static struct pcie_msi_ctx
     pcie_msi_ctx[PCIE_MISC_CTRL_NUM][PCIE_MISC_FUNC_NUM];
-
-int pcie_misc_register_msi_en_callback(uint32_t pcie_id, uint8_t function,
-                                       pcie_misc_msi_en_callback_t cb, void *arg)
-{
-    if (pcie_id >= PCIE_MISC_CTRL_NUM || function >= PCIE_MISC_FUNC_NUM) {
-        return -EINVAL;
-    }
-
-    pcie_misc_msi_en_cbs[pcie_id][function].arg = arg;
-    pcie_misc_msi_en_cbs[pcie_id][function].cb = cb;
-
-    return 0;
-}
 
 static const struct device *pcie_msi_epc(uint32_t pcie_id)
 {
@@ -229,7 +210,8 @@ static void pcie_msi_en_callback(uint8_t pcie_id, uint8_t function,
 }
 
 int pcie_msi_en_register(const struct device *epc, uint8_t function,
-                         uint32_t *msi_data, uint32_t *msi_addr)
+                         uint32_t *msi_data, uint32_t *msi_addr,
+                         pcie_msi_en_callback_t cb, void *arg)
 {
     struct pcie_msi_ctx *ctx;
     uint32_t pcie_id;
@@ -249,15 +231,10 @@ int pcie_msi_en_register(const struct device *epc, uint8_t function,
     ctx->mapped_addr = 0U;
     ctx->msi_data = msi_data;
     ctx->msi_addr = msi_addr;
+    ctx->cb = cb;
+    ctx->arg = arg;
 
-    ret = pcie_misc_register_msi_en_callback(pcie_id, function,
-                                             pcie_msi_en_callback, NULL);
-    if (ret != 0) {
-        ctx->msi_data = NULL;
-        ctx->msi_addr = NULL;
-    }
-
-    return ret;
+    return 0;
 }
 
 void pcie_msi_en_process(uint32_t pcie_id, uint8_t function, bool enable)
@@ -326,6 +303,10 @@ void pcie_msi_en_process(uint32_t pcie_id, uint8_t function, bool enable)
             ctx->mapped_addr = 0U;
         }
     }
+
+    if (ctx->cb != NULL) {
+        ctx->cb(pcie_id, function, enable, ctx->arg);
+    }
 }
 
 /* PCIE0/PCIE1 的 misc 中断寄存器字段布局相同 */
@@ -379,13 +360,9 @@ static void pcie_misc_irq_handle(uint8_t id,
         if ((msi_status & BIT(func)) != 0U) {
             bool enable = ((cfg_msi_en >> PCIE_MISC_CFG_MSI_EN_POS >> func) &
                            0x1U) != 0U;
-            pcie_misc_msi_en_callback_t cb =
-                pcie_misc_msi_en_cbs[id][func].cb;
 
             printk("pcie%u func %u msi_en %u\n", id, func, enable);
-            if (cb != NULL) {
-                cb(id, func, enable, pcie_misc_msi_en_cbs[id][func].arg);
-            }
+            pcie_msi_en_callback(id, func, enable, NULL);
         }
     }
 

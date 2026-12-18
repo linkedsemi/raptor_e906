@@ -27,26 +27,21 @@ void pcie1_ep_init(void);
 void pcie_misc_irq_config(void);
 
 /*
- * cfg_msi_en 中断回调：host 修改某个 function 的 MSI enable 时触发。
+ * MSI enable 状态变化回调：在 pcie_msi_en_process() 处理完成后调用。
  * pcie_id：0 = PCIe0，1 = PCIe1；function：0~7；enable：MSI enable 状态。
  */
-typedef void (*pcie_misc_msi_en_callback_t)(uint8_t pcie_id, uint8_t function,
-                                            bool enable, void *arg);
+typedef void (*pcie_msi_en_callback_t)(uint32_t pcie_id, uint8_t function,
+                                       bool enable, void *arg);
 
 /*
- * 注册指定 PCIe 控制器的 function 的 cfg_msi_en 回调；cb 为 NULL 表示取消注册。
- * 返回 0 成功，-EINVAL 参数非法（pcie_id > 1 或 function > 7）。
- */
-int pcie_misc_register_msi_en_callback(uint32_t pcie_id, uint8_t function,
-                                       pcie_misc_msi_en_callback_t cb, void *arg);
-
-/*
- * 为指定 PCIe EPC 的 function 注册 MSI 上下文和 cfg_msi_en 回调。
+ * 为指定 PCIe EPC 的 function 注册 MSI 上下文和 MSI enable 回调。
  * msi_data/msi_addr 指向保存 MSI data 和地址的目标位置。
+ * cb 可为 NULL；arg 为回调透传参数。
  * 返回 0 成功，-EINVAL 参数非法。
  */
 int pcie_msi_en_register(const struct device *epc, uint8_t function,
-                         uint32_t *msi_data, uint32_t *msi_addr);
+                         uint32_t *msi_data, uint32_t *msi_addr,
+                         pcie_msi_en_callback_t cb, void *arg);
 
 /*
  * 处理 PCIe function 的 cfg_msi_en 变化：

@@ -476,7 +476,8 @@ void usb_init(void)
     }
 
     ret = pcie_msi_en_register(epc, USB_HOST_FUNCTION,
-                               &layout->desc.data, &layout->desc.addr);
+                               &layout->desc.data, &layout->desc.addr,
+                               NULL, NULL);
     if (ret != 0) {
         printk("usb: register xhci msi callback failed (%d)\n", ret);
         return;
