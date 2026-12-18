@@ -37,7 +37,6 @@ target_include_directories(app PRIVATE
   ddrmc_init
   libfdt
   uboot_fit
-  peripheral
 )
 
 # boot_ram 常驻区（0x500000）提供的 flash 读函数：绝对地址在 ld 片段里指定
