@@ -709,7 +709,6 @@ void ddrmc_basic_set()
 	//ddrmc qos set
 	ddrmc_qos_set();
 
-	inline_ecc_init();
 
 }
 

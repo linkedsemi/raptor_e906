@@ -20,7 +20,6 @@
 
 #define pll_skew_shift
 
-#define inline_ecc_open_en
 
 //eyeScan test configuragion by customer
 
