@@ -664,6 +664,24 @@ static void i3c_io_ds_init(uint32_t ds)
     SYSC_AWO_CFG->IO_DS3[2] = (ds & 0x8U) ? 0xffffffffU : 0;
 }
 
+
+#define ESPI0_GPM_ALL_MASK    0xFFU   /* GPM0..7: D0..3, CLK, CS#, ALERT#, RST# */
+#define ESPI0_GPM_PULLUP_MASK 0xEFU   /* pull-up all except GPM4 (CLK) */
+static void espi0_pinmux_init(void)
+{
+	/* Temporary pinmux until lsraptor Zephyr pinctrl driver is available */
+	SYSC_AWO_CFG->FUNC0_MNOP_EN &= ~ESPI0_GPM_ALL_MASK;
+	SYSC_AWO_CFG->IO_FUNC2_EN[3] &= ~ESPI0_GPM_ALL_MASK;
+	SYSC_AWO_CFG->IO_FUNC3_EN[3] &= ~ESPI0_GPM_ALL_MASK;
+	SYSC_AWO_CFG->IO_FUNC1_EN[3] |= ESPI0_GPM_ALL_MASK;
+	SYSC_AWO_CFG->IE[3] |= ESPI0_GPM_ALL_MASK;
+	SYSC_AWO_CFG->IO_SCHMITT_TRIG[3] |= ESPI0_GPM_ALL_MASK;
+	SYSC_AWO_CFG->IO_PULL_DOWN[3] &= ~ESPI0_GPM_ALL_MASK;
+	SYSC_AWO_CFG->GPM_DD_PU[0] =
+		(SYSC_AWO_CFG->GPM_DD_PU[0] & ~ESPI0_GPM_ALL_MASK) | ESPI0_GPM_PULLUP_MASK;
+}
+
+
 int main(void)
 {
     struct main_msg msg = {
@@ -673,6 +691,7 @@ int main(void)
 
     c908_rst_irq_config();
     pcie_misc_irq_config();
+    espi0_pinmux_init();
     /* 1. PLL 1G时钟 SRAM 400M*/
     printk("step1 pll clk cfg\n");
 
