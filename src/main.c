@@ -681,6 +681,138 @@ static void espi0_pinmux_init(void)
 		(SYSC_AWO_CFG->GPM_DD_PU[0] & ~ESPI0_GPM_ALL_MASK) | ESPI0_GPM_PULLUP_MASK;
 }
 
+static void sram_ecc_isr_report(const char *name, uint32_t error,
+                                volatile uint32_t *intr_clr, uint32_t clr_mask,
+                                volatile uint32_t *intr_raw,
+                                volatile uint32_t *error_addr,
+                                volatile uint32_t *addr_clr,
+                                uint32_t addr_clr_mask)
+{
+    uint32_t raw = *intr_raw;
+    uint32_t addr = *error_addr;
+
+    printk("%s ECC error%u: raw=0x%08x addr=0x%08x\n",
+           name, error, raw, addr);
+    *intr_clr = clr_mask;
+    *addr_clr = addr_clr_mask;
+}
+
+static void cpu_sram0_error1_isr(void)
+{
+    sram_ecc_isr_report("SRAM0", 1U,
+                        &CPU0_SYS_CFG->SRAM0_ECC_ERROR_INTR_CLR,
+                        (uint32_t)CPU0_SYS_SRAM0_MEM_ERROR1_INTR_CLR_MASK,
+                        &CPU0_SYS_CFG->SRAM0_ECC_ERROR_INTR_RAW,
+                        &CPU0_SYS_CFG->SRAM0_ECC_ERROR_ADDR,
+                        &CPU0_SYS_CFG->SRAM0_ECC_ERROR_ADDR_CLR,
+                        (uint32_t)CPU0_SYS_SRAM0_MEM_ERROR1_ADDR_CLR_MASK);
+}
+
+static void cpu_sram0_error2_isr(void)
+{
+    sram_ecc_isr_report("SRAM0", 2U,
+                        &CPU0_SYS_CFG->SRAM0_ECC_ERROR_INTR_CLR,
+                        (uint32_t)CPU0_SYS_SRAM0_MEM_ERROR2_INTR_CLR_MASK,
+                        &CPU0_SYS_CFG->SRAM0_ECC_ERROR_INTR_RAW,
+                        &CPU0_SYS_CFG->SRAM0_ECC_ERROR_ADDR,
+                        &CPU0_SYS_CFG->SRAM0_ECC_ERROR_ADDR_CLR,
+                        (uint32_t)CPU0_SYS_SRAM0_MEM_ERROR2_ADDR_CLR_MASK);
+}
+
+static void cpu_sram2_error1_isr(void)
+{
+    sram_ecc_isr_report("SRAM2", 1U,
+                        &CPU0_SYS_CFG->SRAM2_ECC_ERROR_INTR_CLR,
+                        (uint32_t)CPU0_SYS_SRAM2_MEM_ERROR1_INTR_CLR_MASK,
+                        &CPU0_SYS_CFG->SRAM2_ECC_ERROR_INTR_RAW,
+                        &CPU0_SYS_CFG->SRAM2_ECC_ERROR_ADDR,
+                        &CPU0_SYS_CFG->SRAM2_ECC_ERROR_ADDR_CLR,
+                        (uint32_t)CPU0_SYS_SRAM2_MEM_ERROR1_ADDR_CLR_MASK);
+}
+
+static void cpu_sram2_error2_isr(void)
+{
+    sram_ecc_isr_report("SRAM2", 2U,
+                        &CPU0_SYS_CFG->SRAM2_ECC_ERROR_INTR_CLR,
+                        (uint32_t)CPU0_SYS_SRAM2_MEM_ERROR2_INTR_CLR_MASK,
+                        &CPU0_SYS_CFG->SRAM2_ECC_ERROR_INTR_RAW,
+                        &CPU0_SYS_CFG->SRAM2_ECC_ERROR_ADDR,
+                        &CPU0_SYS_CFG->SRAM2_ECC_ERROR_ADDR_CLR,
+                        (uint32_t)CPU0_SYS_SRAM2_MEM_ERROR2_ADDR_CLR_MASK);
+}
+
+static void ddr_axisram1_error1_isr(void)
+{
+    sram_ecc_isr_report("AXISRAM1", 1U,
+                        &DDR_SYS_CFG->AXISRAM1_ECC_ERROR_INTR_CLR,
+                        (uint32_t)DDR_SYS_AXISRAM1_MEM_ERROR1_INTR_CLR_MASK,
+                        &DDR_SYS_CFG->AXISRAM1_ECC_ERROR_INTR_RAW,
+                        &DDR_SYS_CFG->AXISRAM1_ECC_ERROR_ADDR,
+                        &DDR_SYS_CFG->AXISRAM1_ECC_ERROR_ADDR_CLR,
+                        (uint32_t)DDR_SYS_AXISRAM1_MEM_ERROR1_ADDR_CLR_MASK);
+}
+
+static void ddr_axisram1_error2_isr(void)
+{
+    sram_ecc_isr_report("AXISRAM1", 2U,
+                        &DDR_SYS_CFG->AXISRAM1_ECC_ERROR_INTR_CLR,
+                        (uint32_t)DDR_SYS_AXISRAM1_MEM_ERROR2_INTR_CLR_MASK,
+                        &DDR_SYS_CFG->AXISRAM1_ECC_ERROR_INTR_RAW,
+                        &DDR_SYS_CFG->AXISRAM1_ECC_ERROR_ADDR,
+                        &DDR_SYS_CFG->AXISRAM1_ECC_ERROR_ADDR_CLR,
+                        (uint32_t)DDR_SYS_AXISRAM1_MEM_ERROR2_ADDR_CLR_MASK);
+}
+
+static void sram_ecc_init(void)
+{
+    uint32_t sram_clr = (uint32_t)CPU0_SYS_SRAM0_MEM_ERROR1_INTR_CLR_MASK |
+                        (uint32_t)CPU0_SYS_SRAM0_MEM_ERROR2_INTR_CLR_MASK;
+    uint32_t axisram_clr = (uint32_t)DDR_SYS_AXISRAM1_MEM_ERROR1_INTR_CLR_MASK |
+                           (uint32_t)DDR_SYS_AXISRAM1_MEM_ERROR2_INTR_CLR_MASK;
+
+    REG_FIELD_WR(CPU0_SYS_CFG->SRAM0_ECC_RW, CPU0_SYS_SRAM0_ECC_BYPASS_EN, 0x1U);
+    REG_FIELD_WR(CPU0_SYS_CFG->SRAM0_ECC_RW, CPU0_SYS_SRAM0_MEM_ERROR1_INTR_MASK, 0x7FU);
+    REG_FIELD_WR(CPU0_SYS_CFG->SRAM0_ECC_RW, CPU0_SYS_SRAM0_MEM_ERROR2_INTR_MASK, 0x7FU);
+    REG_FIELD_WR(CPU0_SYS_CFG->SRAM2_ECC_RW, CPU0_SYS_SRAM2_ECC_BYPASS_EN, 0x1U);
+    REG_FIELD_WR(CPU0_SYS_CFG->SRAM2_ECC_RW, CPU0_SYS_SRAM2_MEM_ERROR1_INTR_MASK, 0x7FU);
+    REG_FIELD_WR(CPU0_SYS_CFG->SRAM2_ECC_RW, CPU0_SYS_SRAM2_MEM_ERROR2_INTR_MASK, 0x7FU);
+    REG_FIELD_WR(DDR_SYS_CFG->AXISRAM1_ECC_RW, DDR_SYS_AXISRAM1_ECC_BYPASS_EN, 0x1U);
+    REG_FIELD_WR(DDR_SYS_CFG->AXISRAM1_ECC_RW, DDR_SYS_AXISRAM1_MEM_ERROR1_INTR_MASK, 0xFU);
+    REG_FIELD_WR(DDR_SYS_CFG->AXISRAM1_ECC_RW, DDR_SYS_AXISRAM1_MEM_ERROR2_INTR_MASK, 0xFU);
+
+    CPU0_SYS_CFG->SRAM0_ECC_ERROR_INTR_CLR = sram_clr;
+    CPU0_SYS_CFG->SRAM0_ECC_ERROR_ADDR_CLR = 0x3U;
+    CPU0_SYS_CFG->SRAM2_ECC_ERROR_INTR_CLR = sram_clr;
+    CPU0_SYS_CFG->SRAM2_ECC_ERROR_ADDR_CLR = 0x3U;
+    DDR_SYS_CFG->AXISRAM1_ECC_ERROR_INTR_CLR = axisram_clr;
+    DDR_SYS_CFG->AXISRAM1_ECC_ERROR_ADDR_CLR = 0x3U;
+
+    IRQ_CONNECT(DDR_AXISRAM1_MEM_ERROR2_IRQn, 3, ddr_axisram1_error2_isr, NULL, 0);
+    irq_enable(DDR_AXISRAM1_MEM_ERROR2_IRQn);
+    IRQ_CONNECT(DDR_AXISRAM1_MEM_ERROR1_IRQn, 3, ddr_axisram1_error1_isr, NULL, 0);
+    irq_enable(DDR_AXISRAM1_MEM_ERROR1_IRQn);
+    IRQ_CONNECT(CPU_SRAM2_MEM_ERROR2_IRQn, 3, cpu_sram2_error2_isr, NULL, 0);
+    irq_enable(CPU_SRAM2_MEM_ERROR2_IRQn);
+    IRQ_CONNECT(CPU_SRAM2_MEM_ERROR1_IRQn, 3, cpu_sram2_error1_isr, NULL, 0);
+    irq_enable(CPU_SRAM2_MEM_ERROR1_IRQn);
+    IRQ_CONNECT(CPU_SRAM0_MEM_ERROR2_IRQn, 3, cpu_sram0_error2_isr, NULL, 0);
+    irq_enable(CPU_SRAM0_MEM_ERROR2_IRQn);
+    IRQ_CONNECT(CPU_SRAM0_MEM_ERROR1_IRQn, 3, cpu_sram0_error1_isr, NULL, 0);
+    irq_enable(CPU_SRAM0_MEM_ERROR1_IRQn);
+
+    REG_FIELD_WR(CPU0_SYS_CFG->SRAM0_ECC_RW, CPU0_SYS_SRAM0_ECC_BYPASS_EN, 0x0U);
+    REG_FIELD_WR(CPU0_SYS_CFG->SRAM2_ECC_RW, CPU0_SYS_SRAM2_ECC_BYPASS_EN, 0x0U);
+    REG_FIELD_WR(DDR_SYS_CFG->AXISRAM1_ECC_RW, DDR_SYS_AXISRAM1_ECC_BYPASS_EN, 0x0U);
+
+    REG_FIELD_WR(CPU0_SYS_CFG->SRAM0_ECC_RW, CPU0_SYS_SRAM0_MEM_ERROR1_INTR_MASK, 0x0U);
+    REG_FIELD_WR(CPU0_SYS_CFG->SRAM0_ECC_RW, CPU0_SYS_SRAM0_MEM_ERROR2_INTR_MASK, 0x0U);
+    REG_FIELD_WR(CPU0_SYS_CFG->SRAM2_ECC_RW, CPU0_SYS_SRAM2_MEM_ERROR1_INTR_MASK, 0x0U);
+    REG_FIELD_WR(CPU0_SYS_CFG->SRAM2_ECC_RW, CPU0_SYS_SRAM2_MEM_ERROR2_INTR_MASK, 0x0U);
+    REG_FIELD_WR(DDR_SYS_CFG->AXISRAM1_ECC_RW, DDR_SYS_AXISRAM1_MEM_ERROR1_INTR_MASK, 0x0U);
+    REG_FIELD_WR(DDR_SYS_CFG->AXISRAM1_ECC_RW, DDR_SYS_AXISRAM1_MEM_ERROR2_INTR_MASK, 0x0U);
+    printk("SRAM ECC enabled\n");
+}
+
 
 int main(void)
 {
@@ -688,6 +820,7 @@ int main(void)
         .type = MAIN_MSG_RST_C908,
     };
     HAL_IWDG_DeInit(IWDT0);
+    sram_ecc_init();
 
     c908_rst_irq_config();
     pcie_misc_irq_config();
