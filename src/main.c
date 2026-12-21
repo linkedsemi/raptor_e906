@@ -681,6 +681,14 @@ static void espi0_pinmux_init(void)
 		(SYSC_AWO_CFG->GPM_DD_PU[0] & ~ESPI0_GPM_ALL_MASK) | ESPI0_GPM_PULLUP_MASK;
 }
 
+#define PECI0_GPCC0_MASK 0x00010000U
+static void peci0_pinmux_init(void)
+{
+	/* Enable the GPCC0 input receiver before selecting PECI0 on AD24. */
+	SYSC_AWO_CFG->IE[7] |= PECI0_GPCC0_MASK;
+	SYSC_AWO_CFG->IO_FUNC1_EN[7] |= PECI0_GPCC0_MASK;
+}
+
 static void sram_ecc_isr_report(const char *name, uint32_t error,
                                 volatile uint32_t *intr_clr, uint32_t clr_mask,
                                 volatile uint32_t *intr_raw,
@@ -813,7 +821,6 @@ static void sram_ecc_init(void)
     printk("SRAM ECC enabled\n");
 }
 
-
 int main(void)
 {
     struct main_msg msg = {
@@ -825,6 +832,7 @@ int main(void)
     c908_rst_irq_config();
     pcie_misc_irq_config();
     espi0_pinmux_init();
+    peci0_pinmux_init();
     /* 1. PLL 1G时钟 SRAM 400M*/
     printk("step1 pll clk cfg\n");
 
