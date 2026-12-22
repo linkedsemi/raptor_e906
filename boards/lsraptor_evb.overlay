@@ -94,6 +94,7 @@
 
     aliases {
         pcie2usbhost0 = &pcie0_epf1;
+        pcievhub0 = &pcie0_epf2;
     };
 };
 
