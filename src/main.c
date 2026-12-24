@@ -689,6 +689,13 @@ static void peci0_pinmux_init(void)
 	SYSC_AWO_CFG->IO_FUNC1_EN[7] |= PECI0_GPCC0_MASK;
 }
 
+#define ADC_PINMUX_MASK 0x000FFFFFU
+static void adc_pinmux_init(void)
+{
+	/* Route GPY0..7, GPZ0..7 and GPAIO0..3 to ADC, preserving GPAIO4..7 and VBG. */
+	SYSC_AWO_CFG->GPEYZ_AE |= ADC_PINMUX_MASK;
+}
+
 static void sram_ecc_isr_report(const char *name, uint32_t error,
                                 volatile uint32_t *intr_clr, uint32_t clr_mask,
                                 volatile uint32_t *intr_raw,
@@ -833,6 +840,7 @@ int main(void)
     pcie_misc_irq_config();
     espi0_pinmux_init();
     peci0_pinmux_init();
+    adc_pinmux_init();
     /* 1. PLL 1G时钟 SRAM 400M*/
     printk("step1 pll clk cfg\n");
 
