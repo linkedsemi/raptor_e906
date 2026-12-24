@@ -1,5 +1,6 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
+#include <zephyr/sys/sys_io.h>
 #include <zephyr/version.h>
 #include <zephyr/irq.h>
 #include <zephyr/cache.h>
@@ -696,6 +697,28 @@ static void adc_pinmux_init(void)
 	SYSC_AWO_CFG->GPEYZ_AE |= ADC_PINMUX_MASK;
 }
 
+#define SGPIO_MUX_SEL_REG      0xa00032c8U
+#define SGPIO1_MST11_SELECT   (1U << 30)
+#define SGPIO0_GPAA_PINS      0x1bU       /* GPAA0/1/3/4 */
+#define SGPIO0_GPAA_DATA      0x18U       /* GPAA3/4 */
+#define SGPIO1_GPAA_CLK_LOAD  0x60U       /* GPAA5/6 */
+#define SGPIO1_GPH_DATA       0x0c000000U /* GPH2/3 in the EFGH group */
+
+static void sgpio_pinmux_init(void)
+{
+	/* Route SGPIO1 to the EVB J63 pads before enabling their muxes. */
+	sys_write32(sys_read32(SGPIO_MUX_SEL_REG) & ~SGPIO1_MST11_SELECT,
+		    SGPIO_MUX_SEL_REG);
+
+	/* The master needs the DOUT receiver for READ_DATA as well as DIN. */
+	SYSC_AWO_CFG->IE[7] |= SGPIO0_GPAA_DATA;
+	SYSC_AWO_CFG->IE[1] |= SGPIO1_GPH_DATA;
+
+	/* Select FUNC1 for J62 and the non-RGMII J63 route. */
+	SYSC_AWO_CFG->IO_FUNC1_EN[7] |= SGPIO0_GPAA_PINS | SGPIO1_GPAA_CLK_LOAD;
+	SYSC_AWO_CFG->IO_FUNC1_EN[1] |= SGPIO1_GPH_DATA;
+}
+
 static void sram_ecc_isr_report(const char *name, uint32_t error,
                                 volatile uint32_t *intr_clr, uint32_t clr_mask,
                                 volatile uint32_t *intr_raw,
@@ -841,6 +864,7 @@ int main(void)
     espi0_pinmux_init();
     peci0_pinmux_init();
     adc_pinmux_init();
+    sgpio_pinmux_init();
     /* 1. PLL 1G时钟 SRAM 400M*/
     printk("step1 pll clk cfg\n");
 
