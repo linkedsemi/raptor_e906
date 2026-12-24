@@ -7,6 +7,7 @@
 #include "reg_top_dig.h"
 #include "reg_cpu0_sys.h"
 #include "reg_cpu1_sys.h"
+#include "reg_pipe_sys.h"
 #include "field_manipulate.h"
 #include "reg_ssiv2_type.h"
 #include "reg_dmacv3_type.h"
@@ -24,7 +25,7 @@
 #include "usb.h"
 #include "main_msg.h"
 
-/* reg_ana_periph_sys.h 未提供 CFG 指针宏，与 pll_demo.c 保持一致本地定义 */
+/* reg_ana_periph_sys.h 未提供 CFG 指针宏，与 soc_clk.c 保持一致本地定义 */
 #ifndef ANA_PERIPH_SYS_CFG
 #define ANA_PERIPH_SYS_CFG ((reg_ana_periph_sys_t *)(REG_TOP_SYS_CFG1_ANA_PERIPH_BASE))
 #endif
@@ -632,13 +633,15 @@ static void c908_rst_irq_config(void)
  *   0xa0003030  PAD CFG VS/HS：FUNC1_QRST_EN |= 0xc00000（读改写，bit22/23）
  *   0xa0010058  VDAC_REG = 0xd0（打开 VDAC）
  * 注：0x90928028/34/40（VP0 INT/VDAC/OUT CLK DEGLITCH）已由 boot_ram 的
- *     pll_demo 在 cmu910_clk_bringup_800m() 中配置（0x12），此处不再重复配置。
+ *     soc_clk 在 cmu910_clk_bringup_800m_lock() 中配置（0x12），此处不再重复配置。
  */
-static void vga_init(void)
+static void vga_init(uint8_t vpn)
 {
     /* PAD CFG VS HS：FUNC1 QRST 组（0xa0003030 = IO_FUNC1_EN[4]），读改写 */
     SYSC_AWO_CFG->IO_FUNC1_EN[4] |= 0xc00000;
-
+    //SELECT MODE
+    MODIFY_REG(PIPE_SYS_CFG->VPN_SEL, PIPE_SYS_VPN_VDAC_SEL_MASK | PIPE_SYS_VPN_SYNC_SEL_MASK, 
+        vpn<<PIPE_SYS_VPN_VDAC_SEL_POS | vpn<<PIPE_SYS_VPN_SYNC_SEL_POS);
     /* 打开 VDAC：VDAC_REG0 = 0xd0 */
     ANA_PERIPH_SYS_CFG->VDAC_REG = 0xd0;
 }
@@ -879,7 +882,7 @@ int main(void)
     REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG1, CPU0_SYS_DMA0_AHB_CLK_CLK_CG0_1, 0x1);
 
     // VGA(VP0)：PAD CFG VS/HS、VDAC 使能（VP0 时钟 DEGLITCH 已由 boot_ram 配置）
-    vga_init();
+    vga_init(0);
 
     // 所有 I3C IO 驱动能力统一配置（默认 DS1，与是否启用 I3C 功能无关）
     i3c_io_ds_init(I3C_IO_DS_LEVEL);
