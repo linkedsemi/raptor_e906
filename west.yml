@@ -6,7 +6,7 @@ manifest:
   projects:
     - name: zephyr
       remote: linkedsemi-internal
-      revision: c488cf119703ad444eecde9fdf526504416ac16a
+      revision: fc901a8c53bba8977f3b57362e2b6f0d6d064211
       west-commands: scripts/west-commands.yml
 
     - name: picolibc
