@@ -11,7 +11,7 @@ extern "C" {
 /*
  * USB300/USB301 host（DWC3 xHCI，USB0 0x94000000 / USB1 0x94100000）初始化。
  *
- * 前提：PLL 与各子系统 APB/AXI 时钟已配置（boot_ram 的 pll_demo 已打开
+ * 前提：PLL 与各子系统 APB/AXI 时钟已配置（boot_ram 的 soc_clk 已打开
  * USB300/USB301 相关时钟门控），PCIe0/PCIe1 EP 已初始化
  * （ADDR_HIGH2BIT_XOR_USB0/USB1 用于 USB AXI 访问 PCIe 地址空间）。
  *

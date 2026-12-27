@@ -24,6 +24,7 @@
 #include "pcie.h"
 #include "usb.h"
 #include "main_msg.h"
+#include "dp.h"
 
 /* reg_ana_periph_sys.h 未提供 CFG 指针宏，与 soc_clk.c 保持一致本地定义 */
 #ifndef ANA_PERIPH_SYS_CFG
@@ -650,6 +651,107 @@ static void vga_init(uint8_t vpn)
 }
 
 /*
+ * DP HPD uses GPIO DD0. AABBCCDD is the seventh IO group:
+ * DD0 is bit24; select FUNC1 and enable the digital input.
+ */
+static void dp_hpd_init(void)
+{
+    /* Board-level DP signal/connector controls from the verified EVB setup. */
+    MODIFY_REG(SYSC_AWO_CFG->IO_VAL[6], 1u << 23, 0u);
+    MODIFY_REG(SYSC_AWO_CFG->OE[6], 1u << 23, 1u << 23);
+    MODIFY_REG(SYSC_AWO_CFG->GPEYZ_AE, 1u << 20, 0u);
+    MODIFY_REG(SYSC_AWO_CFG->GPJTAGMS_O, 1u << 9, 1u << 9);
+    MODIFY_REG(SYSC_AWO_CFG->GPJTAGMS_OE, 1u << 9, 1u << 9);
+
+    MODIFY_REG(SYSC_AWO_CFG->IE[7], 1u << 24, 1u << 24);
+    MODIFY_REG(SYSC_AWO_CFG->IO_FUNC1_EN[7], 1u << 24, 1u << 24);
+}
+
+#define DP_HPD_DEBOUNCE_MS 300
+#define DP_LINK_RETRY_MS   300
+#define DP_LINK_MAX_TRIES  5
+
+static bool dp_link_up;
+static uint8_t dp_link_tries;
+
+static void dp_hpd_debounce_expiry(struct k_timer *timer)
+{
+    struct main_msg msg;
+
+    (void)timer;
+    msg.type = MAIN_MSG_DP_HPD;
+    msg.param.dp_hpd.connected = dp_hpd_present() > 0;
+    (void)k_msgq_put(&main_msgq, &msg, K_NO_WAIT);
+}
+
+K_TIMER_DEFINE(dp_hpd_debounce_timer, dp_hpd_debounce_expiry, NULL);
+
+static void dp_hpd_debounce_restart(void)
+{
+    k_timer_stop(&dp_hpd_debounce_timer);
+    k_timer_start(&dp_hpd_debounce_timer, K_MSEC(DP_HPD_DEBOUNCE_MS),
+                  K_NO_WAIT);
+}
+
+static void dp_link_retry_expiry(struct k_timer *timer)
+{
+    struct main_msg msg = {
+        .type = MAIN_MSG_DP_TRAIN_RETRY,
+    };
+
+    (void)timer;
+    (void)k_msgq_put(&main_msgq, &msg, K_NO_WAIT);
+}
+
+K_TIMER_DEFINE(dp_link_retry_timer, dp_link_retry_expiry, NULL);
+
+static void dp_link_try_start(void)
+{
+    int link_ret;
+
+    if (!dp_hpd_present()) {
+        dp_link_tries = 0;
+        printk("DP HPD disappeared before training\n");
+        return;
+    }
+
+    link_ret = dp_link_start();
+    printk("dp link start try=%u ret=%d\n", dp_link_tries, link_ret);
+    if (link_ret == 0) {
+        dp_link_up = true;
+        dp_link_tries = 0;
+        return;
+    }
+
+    dp_link_up = false;
+    dp_link_tries++;
+    if (dp_link_tries < DP_LINK_MAX_TRIES) {
+        k_timer_stop(&dp_link_retry_timer);
+        k_timer_start(&dp_link_retry_timer, K_MSEC(DP_LINK_RETRY_MS),
+                      K_NO_WAIT);
+    } else {
+        dp_link_tries = 0;
+        printk("DP link start failed after retries\n");
+    }
+}
+
+static void dp_hpd_irq_handler(void)
+{
+    int connected = dp_hpd_event_ack();
+
+    if (connected < 0)
+        return;
+
+    dp_hpd_debounce_restart();
+}
+
+static void dp_hpd_irq_config(void)
+{
+    IRQ_CONNECT(PIPE_DPTX_IRQn, 3, dp_hpd_irq_handler, NULL, 0);
+    irq_enable(PIPE_DPTX_IRQn);
+}
+
+/*
  * 每个 I3C IO 的驱动能力由 4 个 bit 组成（分别对应 IO_DS0~IO_DS3 寄存器，
  * bit0~bit3），理论共 16 档。默认 0x2 = bit1（IO_DS1）置位，即上板验证过的 DS1。
  */
@@ -862,6 +964,7 @@ int main(void)
     struct main_msg msg = {
         .type = MAIN_MSG_RST_C908,
     };
+    bool dp_initial_hpd = false;
     HAL_IWDG_DeInit(IWDT0);
     sram_ecc_init();
 
@@ -893,8 +996,22 @@ int main(void)
     //2. 初始化和训练
     printk("step2 ddr init\n");
     sdram_init();
+    printk("\nddr init done\n");
+
+    dp_hpd_init();
+    int ret = dp_prepare(0);
+    printk("dp prepare ret=%d\n", ret);
+    if (ret == 0) {
+        dp_hpd_irq_config();
+        dp_initial_hpd = dp_hpd_present();
+        printk("dp hpd=%d\n", dp_initial_hpd ? 1 : 0);
+    }
 
     (void)k_msgq_put(&main_msgq, &msg, K_NO_WAIT);
+
+    if (ret == 0 && dp_initial_hpd)
+        dp_hpd_debounce_restart();
+
     while (1) {
         printk("=== wait main msg ===\n");
         k_msgq_get(&main_msgq, &msg, K_FOREVER);
@@ -904,7 +1021,29 @@ int main(void)
             printk("boot done, back to wait\n");
             break;
         case MAIN_MSG_PCIE_MSI_EN:
-            pcie_msi_en_process(msg.pcie_id, msg.function, msg.enable);
+            pcie_msi_en_process(msg.param.pcie_msi.pcie_id,
+                                msg.param.pcie_msi.function,
+                                msg.param.pcie_msi.enable);
+            break;
+        case MAIN_MSG_DP_HPD:
+            if (msg.param.dp_hpd.connected) {
+                if (!dp_link_up) {
+                    k_timer_stop(&dp_link_retry_timer);
+                    dp_link_tries = 0;
+                    dp_link_try_start();
+                }
+            } else {
+                k_timer_stop(&dp_link_retry_timer);
+                dp_link_tries = 0;
+                if (dp_link_up)
+                    dp_link_stop();
+                dp_link_up = false;
+                printk("DP disconnected\n");
+            }
+            break;
+        case MAIN_MSG_DP_TRAIN_RETRY:
+            if (!dp_link_up && dp_hpd_present())
+                dp_link_try_start();
             break;
         default:
             printk("unknown main msg type %u\n", msg.type);

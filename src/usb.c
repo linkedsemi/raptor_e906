@@ -172,7 +172,7 @@ static void usb_host_gdma_xhci_msi_init(void)
 #define USB_HOST_ATU_PCIE_ADDR  0x0ULL
 #define USB_HOST_ATU_SIZE       0x1000000000000000ULL
 
-/* 以下两个头文件未提供指针宏，与 pll_demo.c / main.c 保持一致本地定义 */
+/* 以下两个头文件未提供指针宏，与 soc_clk.c / main.c 保持一致本地定义 */
 #ifndef PERIPH_SYS_CFG
 #define PERIPH_SYS_CFG ((reg_periph_sys_t *)(REG_PERIPH_SYS_CFG_BASE))
 #endif

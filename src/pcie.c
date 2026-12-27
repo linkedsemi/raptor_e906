@@ -199,9 +199,11 @@ static void pcie_msi_en_callback(uint8_t pcie_id, uint8_t function,
 {
     struct main_msg msg = {
         .type = MAIN_MSG_PCIE_MSI_EN,
-        .pcie_id = pcie_id,
-        .function = function,
-        .enable = enable,
+        .param.pcie_msi = {
+            .pcie_id = pcie_id,
+            .function = function,
+            .enable = enable,
+        },
     };
 
     ARG_UNUSED(arg);
