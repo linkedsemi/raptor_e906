@@ -600,8 +600,8 @@ void boot_c908(void)
     CPU0_SYS_CFG -> IP_SOFT_RST_N_REG0  = CPU0_SYS_CFG -> IP_SOFT_RST_N_REG0 | (0x1 << 0);
     printk("C908 BOOT: pad rst_n release\n");
 
-    /* 放核前仅将 L2MCR 的 NCWN[28:24] 设为 4，保留 NCRN 原值。 */
-    sys_write32((sys_read32(REG_CPU1_CACHE_BASE + 0x10U) & ~0x1F000000U) | (4U << 24), REG_CPU1_CACHE_BASE + 0x10U);
+    /* 放核前仅将 L2MCR 的 NCWN[28:24] 设为 3，保留 NCRN 原值。 */
+    sys_write32((sys_read32(REG_CPU1_CACHE_BASE + 0x10U) & ~0x1F000000U) | (3U << 24), REG_CPU1_CACHE_BASE + 0x10U);
 
     CPU0_SYS_CFG -> IP_SOFT_RST_N_REG0  = CPU0_SYS_CFG -> IP_SOFT_RST_N_REG0 | (0x1 << 1) | (0x1 << 2) | (0x1 << 3) | (0x1 << 4);
     printk("C908 BOOT: core0~3 rst_n release\n");
