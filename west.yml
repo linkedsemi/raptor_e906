@@ -11,12 +11,12 @@ manifest:
 
     - name: picolibc
       remote: linkedsemi-internal
-      revision: 01254932e8e81085817ed61fd858648584ffe37c
+      revision: d492d5fa7c96918e37653f303028346bb0dd51a2
       path: modules/lib/picolibc
 
     - name: LS_SDK
       remote: linkedsemi-internal
-      revision: 97acdb2cad755428063413e1866fc8842d065b0e
+      revision: 11d1c26df026c8a5db5659053253bd531e9b9621
       path: modules/hal/linkedsemi
       groups:
         - hal

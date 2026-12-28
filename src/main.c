@@ -637,7 +637,7 @@ static void c908_rst_irq_config(void)
  *   0xa0003030  PAD CFG VS/HS：FUNC1_QRST_EN |= 0xc00000（读改写，bit22/23）
  *   0xa0010058  VDAC_REG = 0xd0（打开 VDAC）
  * 注：0x90928028/34/40（VP0 INT/VDAC/OUT CLK DEGLITCH）已由 boot_ram 的
- *     soc_clk 在 cmu910_clk_bringup_800m_lock() 中配置（0x12），此处不再重复配置。
+ *     soc_clk 在 soc_clk_bringup_lock() 中配置（0x12），此处不再重复配置。
  */
 static void vga_init(uint8_t vpn)
 {
