@@ -548,7 +548,7 @@ void boot_c908(void)
     //    opensbi/u-boot.dtb/zsb/u-boot-nodtb 搬到各自 load 地址；
     //    搬运过程中计算 SM3/SHA-384 并与各 image 的 hash-N 比对。
     //    Linux Image/busybox 由 U-Boot 自己从 flash 加载。
-    printk("step3 itb parse+verify @0x%x\n",
+    printk("itb parse+verify @0x%x\n",
            (uint32_t)(ITB_FLASH_OFFSET + g_boot_media_env.base_offset));
     loaded = itb_load_images(&zsb_addr);
     if (loaded < 0) {
@@ -1007,15 +1007,6 @@ int main(void)
     peci0_pinmux_init();
     adc_pinmux_init();
     sgpio_pinmux_init();
-    /* 1. PLL 1G时钟 SRAM 400M*/
-    printk("step1 pll clk cfg\n");
-
-    // 开 DDR 时钟
-    REG_FIELD_WR(CPU1_SYS_CFG -> DDR_SYS_CFG_REG1, DDR_SYS_APB_CLK_CLK_CG0_0, 0x1);
-    REG_FIELD_WR(CPU1_SYS_CFG -> DDR_SYS_CFG_REG1, DDR_SYS_DDRPHY_PCLK_CLK_CG0_1, 0x1);
-    REG_FIELD_WR(CPU1_SYS_CFG -> DDR_SYS_CFG_REG1, DDR_SYS_DDR_CFG_CLK_CLK_CG0_2, 0x1);
-    REG_FIELD_WR(CPU1_SYS_CFG -> DDR_SYS_CFG_REG2, DDR_SYS_AXI_CLK_CLK_CG0_0, 0x1);
-    REG_FIELD_WR(CPU1_SYS_CFG -> DDR_SYS_CFG_REG2, DDR_SYS_AXI_DMC_CLK_CLK_CG0_1, 0x1);
 
     // 开 DMA0 时钟（ITB 搬运）
     REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG1, CPU0_SYS_DMA0_AHB_CLK_CLK_CG0_1, 0x1);
@@ -1026,8 +1017,8 @@ int main(void)
     // 所有 I3C IO 驱动能力统一配置（默认 DS1，与是否启用 I3C 功能无关）
     i3c_io_ds_init(I3C_IO_DS_LEVEL);
 
-    //2. 初始化和训练
-    printk("step2 ddr init\n");
+    // 初始化和训练
+    printk("ddr init\n");
     sdram_init();
     printk("\nddr init done\n");
 
