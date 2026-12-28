@@ -419,7 +419,7 @@ static bool itb_is_zsb_node(const char *name)
    返回成功搬运的镜像个数，负数表示失败。 */
 static int itb_load_images(uint32_t *zsb_addr)
 {
-    const void *fit = itb_get_blob();
+const void *fit = itb_get_blob();
     uint32_t data_base;
     int images, node, loaded = 0;
     bool zsb_found = false;
@@ -607,29 +607,58 @@ void boot_c908(void)
     printk("C908 BOOT: core0~3 rst_n release\n");
 }
 
-static void c908_notify_rst_isr()
+static void spi_ss_in_init(void)
+{
+    /*
+     * Override the SSI master core's SS_IN_N input in CPU1_SYS_CFG.
+     * A low SS_IN_N is treated as master contention and transfers never
+     * start, so select the software value 1 (deasserted, hardware CS) for
+     * all controllers.  SPI2 has an extra mux: SOFT_SPI2_SS_IN_SEL bit2
+     * must select SOFT_SPI2_SS_IN_N instead of the pad.
+     */
+    CPU1_SYS_CFG->SOFT_FWSPI_SS_IN_N |= 1u;
+    CPU1_SYS_CFG->SOFT_SPI0_SS_IN_N |= 1u;
+    CPU1_SYS_CFG->SOFT_SPI1_SS_IN_N |= 1u;
+    CPU1_SYS_CFG->SOFT_SPI2_SS_IN_N |= 1u;
+    CPU1_SYS_CFG->SOFT_SPI2_SS_IN_SEL |= 0x4u;
+}
+
+static void cpu1_sys_rst_isr()
 {
     struct main_msg msg = {
         .type = MAIN_MSG_RST_C908,
     };
+    // 清中断
+    CPU0_SYS_CFG->CPU1_SYS_RST_INTR_CLR = CPU0_SYS_CPU1_SYS_RST_INTR_CLR_MASK;
+    // 恢复cpu0控制cpu1_sys相关clk
+    CPU0_SYS_CFG->CPU1_SYS_CRG_CPU1_SYS_PLL_CPU_CLK_TOP_RST_N_REG0_CLR = 0x1;
+    REG_FIELD_WR(CPU0_SYS_CFG->CPU1_SYS_PIC_CLK_REG0, CPU0_SYS_CPU1_SYS_PIC_CLK_REG0, 0x0);
+    CPU0_SYS_CFG->CPU1_SYS_CRG_PIC_CLK_TOP_RST_N_REG0_CLR = 0x1;
+    CPU0_SYS_CFG->CPU1_SYS_CRG_CPU1_SYS_APB_CLK_TOP_RST_N_REG0_CLR = (0x1 << 18);
+    /* 默认 0x10000003（bit29 CG0_18 = 0） */
+    CPU0_SYS_CFG->CPU1_SYS_CFG_REG3 = 0x10000003;
+    // 释放 cpu1_sys 软复位
+    CPU0_SYS_CFG->IP_SOFT_RST_N_REG0_CLR = 0x1f;
 
-    printk("[irq] C908 关 notif 中断\n");
-    CPU1_SYS_CFG -> CPU_SOFT1_C908_INTR = CPU1_SYS_CPU_SOFT1_C908_INTR_POS;
-    printk("e906复位c908\n");
-    CPU0_SYS_CFG -> CPU1_SYS_CRG_CPU1_SYS_PLL_CPU_CLK_TOP_RST_N_REG0_CLR = 0x1;
-    //PIC rst_n
-    CPU0_SYS_CFG -> CPU1_SYS_CRG_PIC_CLK_TOP_RST_N_REG0_CLR = 0x1;
-    //devif_rst_n
-    CPU0_SYS_CFG -> CPU1_SYS_CRG_CPU1_SYS_APB_CLK_TOP_RST_N_REG0_CLR = (0x1 << 18);
-    //PAD RST + CORE0~3 RST_N（与 boot_c908 释放时的 |= 0x1f 对称，4 个核都要拉低复位）
-    CPU0_SYS_CFG -> IP_SOFT_RST_N_REG0_CLR  = 0x1f;
+    k_busy_wait(1000);
+    // 释放 cpu1_sys 之前不能使用uart12(uart12依赖cpu1_sys正常工作)
+    CPU0_SYS_CFG->SYS_SOFT_RST_N = 0x7F;
+    // 保证cpu1_sys 复位成功
+    while(!(CPU0_SYS_CFG -> CPU1_SYS_RST_N_FLAG));
+
+    CPU1_SYS_CFG->FWSPI_SSI_CLK_CLK_DEGLITCH_SW3_REG = 0x4;
+    REG_FIELD_WR(CPU1_SYS_CFG->FWSPI_SSI_CLK_CLK_CG0_REG, CPU1_SYS_FWSPI_SSI_CLK_CLK_CG0_REG, 0x1);
+    spi_ss_in_init();
+
+    printk("退出 cpu1 sys reset 中断处理函数\n");
     (void)k_msgq_put(&main_msgq, &msg, K_NO_WAIT);
 }
 
-static void c908_rst_irq_config(void)
+static void cpu1_sys_rst_irq_config(void)
 {
-    IRQ_CONNECT(CPU_SOFT1_C908_IRQn, 3, c908_notify_rst_isr, NULL, 0);
-    irq_enable(CPU_SOFT1_C908_IRQn);
+    IRQ_CONNECT(CPU_CPU1_SYS_RST_INTR_IRQn, 3, cpu1_sys_rst_isr, NULL, 0);
+    CPU0_SYS_CFG->CPU1_SYS_RST_INTR_MASK = CPU0_SYS_CPU1_SYS_RST_INTR_MASK_MASK;
+    irq_enable(CPU_CPU1_SYS_RST_INTR_IRQn);
 }
 
 /*
@@ -966,9 +995,13 @@ int main(void)
     };
     bool dp_initial_hpd = false;
     HAL_IWDG_DeInit(IWDT0);
+
+    //pad_ex_rst reset cpu1_sys
+    CPU0_SYS_CFG->CTRL_WDT_CPU1_SYS_I_RSTN_EN |= 0x100;
+
     sram_ecc_init();
 
-    c908_rst_irq_config();
+    cpu1_sys_rst_irq_config();
     pcie_misc_irq_config();
     espi0_pinmux_init();
     peci0_pinmux_init();
