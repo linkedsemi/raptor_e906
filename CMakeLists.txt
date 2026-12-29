@@ -12,6 +12,7 @@ target_sources(app PRIVATE
   src/usb.c
   src/pcie_vhub.c
   src/dp.c
+  src/vpn.c
   ddrmc_init/ddrmc_init.c
   ddrmc_init/ddrmc_init_train.c
   ddrmc_init/ddrmc_common.c

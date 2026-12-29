@@ -25,6 +25,7 @@
 #include "usb.h"
 #include "main_msg.h"
 #include "dp.h"
+#include "vpn.h"
 
 /* reg_ana_periph_sys.h 未提供 CFG 指针宏，与 soc_clk.c 保持一致本地定义 */
 #ifndef ANA_PERIPH_SYS_CFG
@@ -1107,11 +1108,7 @@ int main(void)
     adc_pinmux_init();
     sgpio_pinmux_init();
 
-    // 开 DMA0 时钟（ITB 搬运）
-    REG_FIELD_WR(CPU0_SYS_CFG -> CPU0_SYS_CFG_REG1, CPU0_SYS_DMA0_AHB_CLK_CLK_CG0_1, 0x1);
 
-    // VGA(VP0)：PAD CFG VS/HS、VDAC 使能（VP0 时钟 DEGLITCH 已由 boot_ram 配置）
-    vga_init(0);
 
     // 所有 I3C IO 驱动能力统一配置（默认 DS1，与是否启用 I3C 功能无关）
     i3c_io_ds_init(I3C_IO_DS_LEVEL);
@@ -1120,6 +1117,11 @@ int main(void)
     printk("ddr init\n");
     sdram_init();
     printk("\nddr init done\n");
+
+    vpn0_hw_init();
+
+    // VGA(VP0)：PAD CFG VS/HS、VDAC 使能（VP0 时钟 DEGLITCH 已由 boot_ram 配置）
+    vga_init(0);
 
     dp_hpd_init();
     int ret = dp_prepare(0);
