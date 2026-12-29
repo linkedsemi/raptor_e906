@@ -94,6 +94,7 @@
 
     aliases {
         pcie2usbhost0 = &pcie0_epf1;
+        pcie2usbhost1 = &pcie1_epf0;
         pcievhub0 = &pcie0_epf2;
     };
 };
@@ -169,3 +170,24 @@
         phys-addr = <0x96012000>;
     };
 };
+
+&pcie1_epf0 {
+    vendor-id = <0x1DED>;
+    device-id = <0x0001>;
+    revision = <0x01>;
+    prog-if = <0x30>;
+    subclass = <0x03>;
+    base-class = <0x0C>;
+    cache-line-size = <0x10>;
+    subsystem-vendor-id = <0x1DED>;
+    subsystem-id = <0x0001>;
+    interrupt-pin = <0>;
+
+    bar0 {
+        bar = <0>;
+        size = <0x100000>;
+        flags = <4>;
+        phys-addr = <0x94100000>;
+    };
+};
+
