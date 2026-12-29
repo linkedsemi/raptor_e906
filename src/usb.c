@@ -31,7 +31,7 @@
 #include <zephyr/devicetree.h>
 #include <zephyr/drivers/pcie/endpoint/pcie_ep_dwc.h>
 #include <zephyr/sys/printk.h>
-#include <zephyr/sys/sys_io.h>
+#include <errno.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -39,6 +39,7 @@
 #include "reg_periph_sys.h"
 #include "reg_ana_periph_sys.h"
 #include "reg_pipe_sys.h"
+#include "reg_gdma.h"
 #include "field_manipulate.h"
 #include "raptor.h"
 
@@ -60,31 +61,51 @@
 #endif
 #endif
 
+/*
+ * pcie2usbhost1 别名指向 PCIe EP 的 USB301 host 功能节点（pcie1_epf0，
+ * PCIe1 控制器的 function 0），BAR0 映射 REG_USB1_BASE（0x94100000）。
+ */
+#if DT_HAS_ALIAS(pcie2usbhost1)
+#define USB_HOST1_ALIAS_NODE DT_ALIAS(pcie2usbhost1)
+#if DT_NODE_HAS_PROP(USB_HOST1_ALIAS_NODE, epc)
+#define USB_HOST1_EPC_NODE   DT_PHANDLE(USB_HOST1_ALIAS_NODE, epc)
+#define USB_HOST1_FUNCTION   DT_PROP(USB_HOST1_ALIAS_NODE, function)
+#else
+#error "pcie2usbhost1 alias must have epc property"
+#endif
+#endif
+
 /* 0xb0000000 处 GDMA 链表节点与 xHCI MSI 描述符布局 */
 #define USB_HOST_GDMA_MSI_LAYOUT_ADDR 0xb0000000
-/* xHCI GDMA MSI 描述符偏移（Linux DTS xhci_msi = 0xb0000018） */
+/* xHCI GDMA MSI 描述符偏移 */
 #define USB_HOST_XHCI_MSI_DESC_OFFSET 0x18U
 
-#define USB_HOST_GDMA_BASE REG_GDMA2_BASE
 #define USB_HOST_GDMA_MODULE_EN (&PIPE_SYS_CFG->GDMA2_MODULE_EN)
-
-/* GDMA 寄存器偏移 */
-#define GDMA_CH01_CFG_OFFSET      0x004U
-#define GDMA_CH0_CTRL_OFFSET      0x100U
-#define GDMA_CH0_LLI_FLP_OFFSET   0x118U
-#define GDMA_DST_ADDR_MSK_OFFSET  0x34cU
 
 /* GDMA 通道触发的内中断号规则：sel = e906 IRQ 号 + 8 */
 #define GDMA_TRG_SEL_OFS          8U
-#define GDMA_CH0_TRG_EN_BIT       BIT(8)
-#define GDMA_CH0_TRG_SEL_MASK     0xffU
-#define GDMA_CH0_PARA_POS         10U
-#define GDMA_CH0_PARA_MASK        (0xfU << GDMA_CH0_PARA_POS)
+
+/* CH01_CFG 各 16 位承载一路触发配置，字段布局见 reg_gdma.h 的
+ * GDMA_REG_CH01_CFG_FIELD：TRG_EN/TRG_SEL/PARA */
 #define GDMA_CH0_CFG_VAL                                       \
-    (GDMA_CH0_TRG_EN_BIT |                                     \
-     ((((uint32_t)PERIPH_USB300_IRQn + GDMA_TRG_SEL_OFS) &     \
-       GDMA_CH0_TRG_SEL_MASK)) |                               \
-     (1U << GDMA_CH0_PARA_POS))
+    (FIELD_BUILD(GDMA_CH0_TRG_EN, 1) |                         \
+     FIELD_BUILD(GDMA_CH0_TRG_SEL,                             \
+                 ((uint32_t)PERIPH_USB300_IRQn + GDMA_TRG_SEL_OFS)) | \
+     FIELD_BUILD(GDMA_CH0_PARA, 1))
+
+#define GDMA_CH1_CFG_VAL                                       \
+    (FIELD_BUILD(GDMA_CH1_TRG_EN, 1) |                         \
+     FIELD_BUILD(GDMA_CH1_TRG_SEL,                             \
+                 ((uint32_t)PERIPH_USB301_IRQn + GDMA_TRG_SEL_OFS)) | \
+     FIELD_BUILD(GDMA_CH1_PARA, 1))
+
+/* 通道启动：链表参数校验 + 链表模式 + 读写 burst 长度 7 + 通道使能 */
+#define GDMA_CH_START_VAL                                       \
+    (FIELD_BUILD(GDMA_CH_LLI_PARA_EN, 1) |                     \
+     FIELD_BUILD(GDMA_CH_LLI_LIST, 1) |                        \
+     FIELD_BUILD(GDMA_CH_WBLEN, 7) |                           \
+     FIELD_BUILD(GDMA_CH_RBLEN, 7) |                           \
+     FIELD_BUILD(GDMA_CH_ENABLE, 1))
 
 /* GDMA VCMD 节点字段（参考 gdma配置.docx 的 VCMD node 表） */
 struct usb_host_gdma_vcmd_node {
@@ -125,8 +146,21 @@ usb_host_gdma_msi_layout(void)
         USB_HOST_GDMA_MSI_LAYOUT_ADDR;
 }
 
+/*
+ * USB301 的 GDMA 链表/描述符布局地址：按 0x20 字节结构顺延放在 USB300
+ * 布局（0xb0000000..0xb000001f）之后。
+ */
+#define USB_HOST1_GDMA_MSI_LAYOUT_ADDR 0xb0000020
+
+static inline struct usb_host_gdma_msi_layout *
+usb_host1_gdma_msi_layout(void)
+{
+    return (struct usb_host_gdma_msi_layout *)(uintptr_t)
+        USB_HOST1_GDMA_MSI_LAYOUT_ADDR;
+}
+
 /* GDMA xHCI MSI 配置（参考 gdma配置.docx / gmda_reg.xlsx） */
-static void usb_host_gdma_xhci_msi_init(void)
+static void usb300_gdma_msi_init(void)
 {
     struct usb_host_gdma_msi_layout *layout =
         usb_host_gdma_msi_layout();
@@ -143,23 +177,18 @@ static void usb_host_gdma_xhci_msi_init(void)
     /* GDMA 模块使能 */
     *USB_HOST_GDMA_MODULE_EN = 0x1U;
 
-    /* 地址保护 mask：先写 1 使能配置，再写全 1 跳过地址保护检查 */
-    sys_write32(0x1U,
-                (mm_reg_t)(USB_HOST_GDMA_BASE + GDMA_DST_ADDR_MSK_OFFSET));
-    sys_write32(0xffffffffU,
-                (mm_reg_t)(USB_HOST_GDMA_BASE + GDMA_DST_ADDR_MSK_OFFSET));
+    /* 地址保护 mask：先写 CFG=1 使能配置，再写全 1 跳过地址保护检查 */
+    GDMA2_CFG->CH0_DST_ADDR_MSK = FIELD_BUILD(GDMA_DST_ADDR_CFG, 1);
+    GDMA2_CFG->CH0_DST_ADDR_MSK = 0xffffffffU;
 
     /* Ch0 触发源配置：sel = PERIPH_USB300_IRQn + 8 = 0x57，ref_para=1 */
-    sys_write32(GDMA_CH0_CFG_VAL,
-                (mm_reg_t)(USB_HOST_GDMA_BASE + GDMA_CH01_CFG_OFFSET));
+    GDMA2_CFG->CH01_CFG = GDMA_CH0_CFG_VAL;
 
     /* Ch0 链表起点 */
-    sys_write32((uint32_t)(uintptr_t)layout,
-                (mm_reg_t)(USB_HOST_GDMA_BASE + GDMA_CH0_LLI_FLP_OFFSET));
+    GDMA2_CFG->CH0_LLI_FLP = (uint32_t)(uintptr_t)layout;
 
-    /* Ch0 启动：dma_lli_para_en/lli_list + channel enable */
-    sys_write32(0x03007701U,
-                (mm_reg_t)(USB_HOST_GDMA_BASE + GDMA_CH0_CTRL_OFFSET));
+    /* Ch0 启动 */
+    GDMA2_CFG->CH0_CTRL = GDMA_CH_START_VAL;
 }
 
 
@@ -171,6 +200,16 @@ static void usb_host_gdma_xhci_msi_init(void)
 #define USB_HOST_ATU_LOCAL_ADDR 0x4000000000000000ULL
 #define USB_HOST_ATU_PCIE_ADDR  0x0ULL
 #define USB_HOST_ATU_SIZE       0x1000000000000000ULL
+
+/*
+ * USB301 的 ADDR_HIGH2BIT_XOR_USB1 配置翻转 AXI 地址 bit63，USB301 DMA
+ * 落在 0x8000000000000000 起始的窗口。USB301 经 PCIe1 EP 暴露，
+ * 0x8000... 是 PCIe1 出向口的本地路由象限（0x8000... 不被 PCIe0 路由，
+ * 实测验证）；USB300 走 PCIe0 的 0x4000... 象限，两者天然错开。
+ */
+#define USB_HOST1_ATU_LOCAL_ADDR 0x8000000000000000ULL
+#define USB_HOST1_ATU_PCIE_ADDR  0x0ULL
+#define USB_HOST1_ATU_SIZE       0x1000000000000000ULL
 
 /* 以下两个头文件未提供指针宏，与 soc_clk.c / main.c 保持一致本地定义 */
 #ifndef PERIPH_SYS_CFG
@@ -280,15 +319,57 @@ static void usb_host_gdma_xhci_msi_init(void)
     (FIELD_BUILD(PERIPH_SYS_USB301_CFG_PIPE_PHY_MODE, 1) |       \
      FIELD_BUILD(PERIPH_SYS_USB301_CFG_PIPE_RATE, 1))
 
-/* 0x9600006c = 0xa */
+/* 0x9600006c = 0x5：USB301 用 bit63，DMA 落进 PCIe1 的 0x8000... 路由象限 */
 #define USB301_AXI_ADDR_XOR_VAL                                  \
-    (FIELD_BUILD(PERIPH_SYS_USB1_AR_BIT62_CFG, 1) |              \
-     FIELD_BUILD(PERIPH_SYS_USB1_AW_BIT62_CFG, 1))
+    (FIELD_BUILD(PERIPH_SYS_USB1_AR_BIT63_CFG, 1) |              \
+     FIELD_BUILD(PERIPH_SYS_USB1_AW_BIT63_CFG, 1))
 
 /* 0xa0010020 = 0x08000020：PHY_MODE=1、CLK_SEL=1 */
 #define USB301_PHY_CTRL_VAL                                       \
     (FIELD_BUILD(ANA_PERIPH_SYS_USB301_CFG_PHY_MODE, 1) |         \
      FIELD_BUILD(ANA_PERIPH_SYS_USB301_CFG_CLK_SEL, 1))
+
+/* ---- USB200 字段值（USB2-only 控制器，U2 口接 u2phy2） ---- */
+
+/* USB2 PHY（u2phy2）host 模式配置：与 USB0_PHY_CTRL_VAL 同布局同值
+ * (REFCLK_DIV=4、OTG_SUSPENDM/BYPS、PLL_EN、DP/DM 下拉、ID 上拉) */
+#define USB2_PHY_CTRL_VAL                                         \
+    (FIELD_BUILD(ANA_PERIPH_SYS_USB2_CFG_REFCLK_DIV, 4) |         \
+     FIELD_BUILD(ANA_PERIPH_SYS_USB2_CFG_OTG_SUSPENDM, 1) |       \
+     FIELD_BUILD(ANA_PERIPH_SYS_USB2_CFG_OTG_SUSPENDM_BYPS, 1) |  \
+     FIELD_BUILD(ANA_PERIPH_SYS_USB2_CFG_PLL_EN, 1) |             \
+     FIELD_BUILD(ANA_PERIPH_SYS_USB2_CFG_UTMIOTG_DMPULLDOWN, 1) | \
+     FIELD_BUILD(ANA_PERIPH_SYS_USB2_CFG_UTMIOTG_DPPULLDOWN, 1) | \
+     FIELD_BUILD(ANA_PERIPH_SYS_USB2_CFG_UTMIOTG_IDPULLUP, 1))
+
+/* 0x600：PHYCFG_RST_N=1、PHYCFG_REN=1 */
+#define USB2_PHYCFG_CTRL_VAL                                      \
+    (FIELD_BUILD(ANA_PERIPH_SYS_USB2_PHYCFG_RST_N, 1) |           \
+     FIELD_BUILD(ANA_PERIPH_SYS_USB2_PHYCFG_REN, 1))
+
+/* 0x96000004 = 0x900381：
+ *   bit0      PME_EN       = 1  电源管理事件使能
+ *   [7:2]     FLADJ_30MHZ_REG = 0x20（与 USB300 OTHER_CTRL 一致）
+ *   bit8/9    BUS_CLKEN_GS/GM = 1  总线时钟使能
+ *   bit20     HOST_PORT_POWER_CONTROL_PRESENT = 1（PPCP）
+ *   [26:23]   HOST_NUM_U2_PORT = 1（1 个 U2 口）
+ *   bit27     HOST_SYSTEM_ERR = 1 */
+#define USB200_CTRL_VAL                                           \
+    (FIELD_BUILD(PERIPH_SYS_USB200_CFG_PME_EN, 1) |               \
+     FIELD_BUILD(PERIPH_SYS_USB200_CFG_FLADJ_30MHZ_REG, 0x20) |   \
+     FIELD_BUILD(PERIPH_SYS_USB200_CFG_BUS_CLKEN_GS, 1) |         \
+     FIELD_BUILD(PERIPH_SYS_USB200_CFG_BUS_CLKEN_GM, 1) |         \
+     FIELD_BUILD(PERIPH_SYS_USB200_CFG_HOST_PORT_POWER_CONTROL_PRESENT, 1) | \
+     FIELD_BUILD(PERIPH_SYS_USB200_CFG_HOST_NUM_U2_PORT, 1) |     \
+     FIELD_BUILD(PERIPH_SYS_USB200_CFG_HOST_SYSTEM_ERR, 1))
+
+/* 0x9600000c = 0x1004（手册 3.1.9.4）：
+ *   bit12 XHC_BME            = 1  总线主控使能（host 必需）
+ *   bit2  UTMI_BVALID_VALUE  = 1  强制 BVALID 有效（无 VBUS 检测）
+ *   bit1  UTMI_BVALID_SEL    = 0  选寄存器值（=1 改走 PHY 信号，VALUE 失效） */
+#define USB200_UTMI_REG_VAL                                       \
+    (FIELD_BUILD(PERIPH_SYS_USB200_CFG_XHC_BME, 1) |              \
+     FIELD_BUILD(PERIPH_SYS_USB200_CFG_UTMI_BVALID_VALUE, 1))
 
 /* UTMI 时钟源选择（USB20xx_UTMI_CLK_CLK_DEGLITCH_SW4_REG）：
  * 2 = u2phy0、4 = u2phy1、8 = u2phy2 */
@@ -304,15 +385,14 @@ static void usb_host_gdma_xhci_msi_init(void)
 #define USB_CTRL_SEL_U301 0xFU
 
 /* 各控制器 UTMI 时钟源选择：可选 USB_UTMI_PHY0/1/2 */
-#define USB200_UTMI_PHY_SEL USB_UTMI_PHY1
-#define USB201_UTMI_PHY_SEL USB_UTMI_PHY2
+#define USB200_UTMI_PHY_SEL USB_UTMI_PHY2
 #define USB300_UTMI_PHY_SEL USB_UTMI_PHY0
-#define USB301_UTMI_PHY_SEL USB_UTMI_PHY0
+#define USB301_UTMI_PHY_SEL USB_UTMI_PHY1
 
 /* 各 u2phy 的 USB 控制器路由选择：可选 USB_CTRL_SEL_U200/U201/U300/U301 */
 #define USB20_U2PHY0_CTRL_SEL USB_CTRL_SEL_U300
-#define USB20_U2PHY1_CTRL_SEL USB_CTRL_SEL_U200
-#define USB20_U2PHY2_CTRL_SEL USB_CTRL_SEL_U201
+#define USB20_U2PHY1_CTRL_SEL USB_CTRL_SEL_U301
+#define USB20_U2PHY2_CTRL_SEL USB_CTRL_SEL_U200
 
 /* GCTL 切换 host 模式：只改 PRTCAPDIR[13:12] = 01，保留其余位 */
 static void dwc3_gctl_set_host_mode(volatile uint32_t *gctl)
@@ -342,9 +422,6 @@ void usb300_host_init(void)
     ANA_PERIPH_SYS_CFG->USB0_PHYCFG_CTRL = USB0_PHYCFG_CTRL_VAL;
     ANA_PERIPH_SYS_CFG->USB0_PHY_REFCLK_CLK_DIV0_DIV4_REG =
         FIELD_BUILD(ANA_PERIPH_SYS_USB0_PHY_REFCLK_CLK_DIV0_DIV4_REG, 3);
-
-    /* U2 口数据路由：phy0 -> usb300（USB0_CTRL_SEL[3:0]=0xa） */
-    REG_FIELD_WR(PERIPH_SYS_CFG->USB20_UTMI_SEL, PERIPH_SYS_USB0_CTRL_SEL, 0xa);
 
     /* usb otg dp dm pulldown */
     PERIPH_SYS_CFG->USB300_OTG_CTRL = USB300_OTG_CTRL_VAL;
@@ -394,14 +471,11 @@ void usb301_host_init(void)
     PERIPH_SYS_CFG->USB301_SUSPEND_CLK_CLK_CG0_REG =
         FIELD_BUILD(PERIPH_SYS_USB301_SUSPEND_CLK_CLK_CG0_REG, 1);
 
-    /* USB2 PHY0 host 模式与参考时钟分频（与 USB300 共用 phy0，幂等） */
-    ANA_PERIPH_SYS_CFG->USB0_PHY_CTRL = USB0_PHY_CTRL_VAL;
-    ANA_PERIPH_SYS_CFG->USB0_PHYCFG_CTRL = USB0_PHYCFG_CTRL_VAL;
-    ANA_PERIPH_SYS_CFG->USB0_PHY_REFCLK_CLK_DIV0_DIV4_REG =
-        FIELD_BUILD(ANA_PERIPH_SYS_USB0_PHY_REFCLK_CLK_DIV0_DIV4_REG, 3);
-
-    /* U2 口数据路由：phy0 -> usb301（USB0_CTRL_SEL[3:0]=0xf） */
-    REG_FIELD_WR(PERIPH_SYS_CFG->USB20_UTMI_SEL, PERIPH_SYS_USB0_CTRL_SEL, 0xf);
+    /* USB2 PHY1 host 模式与参考时钟分频（USB301 的 U2 口接 u2phy1） */
+    ANA_PERIPH_SYS_CFG->USB1_PHY_CTRL = USB0_PHY_CTRL_VAL;
+    ANA_PERIPH_SYS_CFG->USB1_PHYCFG_CTRL = USB0_PHYCFG_CTRL_VAL;
+    ANA_PERIPH_SYS_CFG->USB1_PHY_REFCLK_CLK_DIV0_DIV4_REG =
+        FIELD_BUILD(ANA_PERIPH_SYS_USB1_PHY_REFCLK_CLK_DIV0_DIV4_REG, 3);
 
     /* usb otg dp dm pulldown */
     PERIPH_SYS_CFG->USB301_OTG_CTRL = USB301_OTG_CTRL_VAL;
@@ -420,13 +494,6 @@ void usb301_host_init(void)
     /* usb301 axi addr for pcie */
     PERIPH_SYS_CFG->ADDR_HIGH2BIT_XOR_USB1 = USB301_AXI_ADDR_XOR_VAL;
 
-    /* DWC3 USB2 PHY / USB3 PIPE 接口配置 */
-    *gusb2phycfg0 = USB3_DWC3_GUSB2PHYCFG0_VAL;
-    *gusb3pipectl0 = USB3_DWC3_GUSB3PIPECTL0_VAL;
-
-    /* usb301 host mode */
-    dwc3_gctl_set_host_mode(gctl);
-
     /* cfg pipe bus data width */
     ANA_PERIPH_SYS_CFG->USB301_PHY_CTRL = USB301_PHY_CTRL_VAL;
 
@@ -436,33 +503,59 @@ void usb301_host_init(void)
 
     /* USB301 PHY_CTRL_1：TX_SYNC_EN=0 */
     ANA_PERIPH_SYS_CFG->USB301_PHY_CTRL_1 = 0U;
+
+    /* DWC3 USB2 PHY / USB3 PIPE 接口配置 */
+    *gusb2phycfg0 = USB3_DWC3_GUSB2PHYCFG0_VAL;
+    *gusb3pipectl0 = USB3_DWC3_GUSB3PIPECTL0_VAL;
+
+    /* usb301 host mode */
+    dwc3_gctl_set_host_mode(gctl);
 }
 
-void usb_init(void)
+#if DT_HAS_ALIAS(pcie2usbhost1)
+static int usb301_gdma_msi_init(struct usb_host_gdma_msi_layout *layout)
 {
-    /* UTMI 时钟源：USB200<-u2phy1，USB201<-u2phy2，USB300/301<-u2phy0 */
-    PERIPH_SYS_CFG->USB200_UTMI_CLK_CLK_DEGLITCH_SW4_REG = USB200_UTMI_PHY_SEL;
-    PERIPH_SYS_CFG->USB201_UTMI_CLK_CLK_DEGLITCH_SW4_REG = USB201_UTMI_PHY_SEL;
-    PERIPH_SYS_CFG->USB300_UTMI_CLK_CLK_DEGLITCH_SW4_REG = USB300_UTMI_PHY_SEL;
-    PERIPH_SYS_CFG->USB301_UTMI_CLK_CLK_DEGLITCH_SW4_REG = USB301_UTMI_PHY_SEL;
+    /* ch1 链表节点：与 ch0 同构（gdma配置.docx VCMD node 表），
+     * src 指向本 layout 的 MSI 描述符，GDMA 读取 {addr, data} 对
+     * 发出 MSI 写事务；param_skp=1 自环等待下次触发 */
+    layout->node.vcmd = 0x22cU;
+    layout->node.src_addr =
+        (uint32_t)((uintptr_t)layout +
+                   offsetof(struct usb_host_gdma_msi_layout, desc));
+    layout->node.param = 0x1U;
+    layout->node.lnk_lst_rval = (uint32_t)(uintptr_t)layout | 0x1U;
+    layout->node.ds_addr = 0x0U;
 
-    /* USB20_UTMI_SEL：u2phy0->u300(a)、u2phy1->u200(0)、u2phy2->u201(5) */
-    MODIFY_REG(PERIPH_SYS_CFG->USB20_UTMI_SEL,
-               PERIPH_SYS_USB0_CTRL_SEL_MASK |
-               PERIPH_SYS_USB1_CTRL_SEL_MASK |
-               PERIPH_SYS_USB2_CTRL_SEL_MASK,
-               (USB20_U2PHY0_CTRL_SEL << PERIPH_SYS_USB0_CTRL_SEL_POS) |
-               (USB20_U2PHY1_CTRL_SEL << PERIPH_SYS_USB1_CTRL_SEL_POS) |
-               (USB20_U2PHY2_CTRL_SEL << PERIPH_SYS_USB2_CTRL_SEL_POS));
+    /* 模块使能幂等重写；地址保护 mask 用 ch1 自己的一组（0x358/0x35c）：
+     * 先写 CFG=1 使能配置，再写全 1 跳过地址保护检查 */
+    *USB_HOST_GDMA_MODULE_EN = 0x1U;
+    GDMA2_CFG->CH1_DST_ADDR_MSK = FIELD_BUILD(GDMA_DST_ADDR_CFG, 1);
+    GDMA2_CFG->CH1_DST_ADDR_MSK = 0xffffffffU;
+
+    /* CH01_CFG：高 16 位写 ch1（sel = 0x56、ref_para=1），
+     * 低 16 位保持 ch0 既有配置 */
+    GDMA2_CFG->CH01_CFG = GDMA_CH1_CFG_VAL | GDMA_CH0_CFG_VAL;
+
+    /* Ch1 链表起点 */
+    GDMA2_CFG->CH1_LLI_FLP = (uint32_t)(uintptr_t)layout;
+
+    /* Ch1 启动（与 ch0 同值） */
+    GDMA2_CFG->CH1_CTRL = GDMA_CH_START_VAL;
+
+    return 0;
+}
+#endif
 
 #if DT_HAS_ALIAS(pcie2usbhost0)
+static int usb300_pcie_init(void)
+{
     const struct device *epc = DEVICE_DT_GET(USB_HOST_EPC_NODE);
     struct usb_host_gdma_msi_layout *layout = usb_host_gdma_msi_layout();
     int ret;
 
     if (!device_is_ready(epc)) {
         printk("usb_host: pcie_ep device %s not ready\n", epc->name);
-        return;
+        return -ENODEV;
     }
 
     ret = pcie_ep_dwc_set_outbound_atu(epc, USB_HOST_FUNCTION,
@@ -472,7 +565,7 @@ void usb_init(void)
                                        USB_HOST_ATU_SIZE);
     if (ret != 0) {
         printk("usb_host: set outbound ATU failed (%d)\n", ret);
-        return;
+        return ret;
     }
 
     ret = pcie_msi_en_register(epc, USB_HOST_FUNCTION,
@@ -480,15 +573,123 @@ void usb_init(void)
                                NULL, NULL);
     if (ret != 0) {
         printk("usb: register xhci msi callback failed (%d)\n", ret);
-        return;
+        return ret;
     }
 
-    usb_host_gdma_xhci_msi_init();
+    usb300_gdma_msi_init();
 
     usb300_host_init();
 
-#else
-    /* 未定义 pcie2usbhost0 别名：不做 outbound ATU 与 USB300 host 初始化 */
+    return 0;
+}
+#endif
+
+#if DT_HAS_ALIAS(pcie2usbhost1)
+static int usb301_pcie_init(void)
+{
+    const struct device *epc = DEVICE_DT_GET(USB_HOST1_EPC_NODE);
+    struct usb_host_gdma_msi_layout *layout = usb_host1_gdma_msi_layout();
+    int ret;
+
+    if (!device_is_ready(epc)) {
+        printk("usb_host1: pcie_ep device %s not ready\n", epc->name);
+        return -ENODEV;
+    }
+
+    /* USB301 经 PCIe1 暴露：bit63 XOR 使 DMA 落进 PCIe1 出向口路由的
+     * [0x8000000000000000, +2^60) 象限 → PCIe 0，TLP 盖
+     * USB_HOST1_FUNCTION 的 requester ID（见 USB_HOST1_ATU_* 定义处注释） */
+    ret = pcie_ep_dwc_set_outbound_atu(epc, USB_HOST1_FUNCTION,
+                                       PCIE_EP_DWC_ATU_TYPE_MEM, 0U,
+                                       USB_HOST1_ATU_LOCAL_ADDR,
+                                       USB_HOST1_ATU_PCIE_ADDR,
+                                       USB_HOST1_ATU_SIZE);
+    if (ret != 0) {
+        printk("usb_host1: set outbound ATU failed (%d)\n", ret);
+        return ret;
+    }
+
+    ret = pcie_msi_en_register(epc, USB_HOST1_FUNCTION,
+                               &layout->desc.data, &layout->desc.addr,
+                               NULL, NULL);
+    if (ret != 0) {
+        printk("usb: register xhci msi callback failed (%d)\n", ret);
+        return ret;
+    }
+
+    ret = usb301_gdma_msi_init(layout);
+    if (ret != 0) {
+        printk("usb_host1: gdma msi init failed (%d)\n", ret);
+        return ret;
+    }
+
+    usb301_host_init();
+
+    return 0;
+}
+#endif
+
+static void usb200_host_init(void)
+{
+    /* USB2 PHY（u2phy2）host 模式与参考时钟 */
+    ANA_PERIPH_SYS_CFG->USB2_PHY_CTRL = USB2_PHY_CTRL_VAL;
+    ANA_PERIPH_SYS_CFG->USB2_PHYCFG_CTRL = USB2_PHYCFG_CTRL_VAL;
+    ANA_PERIPH_SYS_CFG->USB2_PHY_REFCLK_CLK_DIV0_DIV4_REG =
+        FIELD_BUILD(ANA_PERIPH_SYS_USB2_PHY_REFCLK_CLK_DIV0_DIV4_REG, 3);
+    ANA_PERIPH_SYS_CFG->USB2_PHY_REFCLK_CLK_CG0_REG =
+        FIELD_BUILD(ANA_PERIPH_SYS_USB2_PHY_REFCLK_CLK_CG0_REG, 1);
+
+    /* USB200_CTRL：host 模式（位域说明见 USB200_CTRL_VAL 宏） */
+    PERIPH_SYS_CFG->USB200_CTRL = USB200_CTRL_VAL;
+
+    /* USB200_UTMI_REG：XHC_BME + 强制 BVALID（位域说明见 USB200_UTMI_REG_VAL 宏） */
+    PERIPH_SYS_CFG->USB200_UTMI_REG = USB200_UTMI_REG_VAL;
+
+    /* usb200_ref_clk：硬件固定 100 MHz，源不可选；CG0 = 1 门控打开 */
+    PERIPH_SYS_CFG->USB200_REF_CLK_CLK_CG0_REG =
+        FIELD_BUILD(PERIPH_SYS_USB200_REF_CLK_CLK_CG0_REG, 1);
+    /* UTMI 时钟门控 */
+    PERIPH_SYS_CFG->USB200_UTMI_CLK_CLK_CG0_REG =
+        FIELD_BUILD(PERIPH_SYS_USB200_UTMI_CLK_CLK_CG0_REG, 1);
+}
+
+/*
+ * UTMI 时钟源与数据路由：
+ *   USB200<-u2phy2、USB300<-u2phy0、USB301<-u2phy1（时钟源）；
+ *   u2phy0->u300(a)、u2phy1->u301(f)、u2phy2->u200(0)（USB20_UTMI_SEL）。
+ */
+static void usb_utmi_route_init(void)
+{
+    /* UTMI 时钟源 */
+    PERIPH_SYS_CFG->USB200_UTMI_CLK_CLK_DEGLITCH_SW4_REG = USB200_UTMI_PHY_SEL;
+    PERIPH_SYS_CFG->USB300_UTMI_CLK_CLK_DEGLITCH_SW4_REG = USB300_UTMI_PHY_SEL;
+    PERIPH_SYS_CFG->USB301_UTMI_CLK_CLK_DEGLITCH_SW4_REG = USB301_UTMI_PHY_SEL;
+
+    /* USB20_UTMI_SEL 数据路由 */
+    MODIFY_REG(PERIPH_SYS_CFG->USB20_UTMI_SEL,
+               PERIPH_SYS_USB0_CTRL_SEL_MASK |
+               PERIPH_SYS_USB1_CTRL_SEL_MASK |
+               PERIPH_SYS_USB2_CTRL_SEL_MASK,
+               (USB20_U2PHY0_CTRL_SEL << PERIPH_SYS_USB0_CTRL_SEL_POS) |
+               (USB20_U2PHY1_CTRL_SEL << PERIPH_SYS_USB1_CTRL_SEL_POS) |
+               (USB20_U2PHY2_CTRL_SEL << PERIPH_SYS_USB2_CTRL_SEL_POS));
+}
+
+void usb_init(void)
+{
+    usb_utmi_route_init();
+    usb200_host_init();
+
+#if DT_HAS_ALIAS(pcie2usbhost0)
+    if (usb300_pcie_init() != 0) {
+        return;
+    }
+#endif
+
+#if DT_HAS_ALIAS(pcie2usbhost1)
+    if (usb301_pcie_init() != 0) {
+        return;
+    }
 #endif
 }
 
