@@ -538,10 +538,129 @@ const void *fit = itb_get_blob();
     return loaded;
 }
 
+static void cpu1_mem_ema_cfg(void)
+{
+    CPU1_SYS_CFG->CORE0_EMA0 = 0x12492492U;
+    CPU1_SYS_CFG->CORE0_EMA1 = 0x12492492U;
+    CPU1_SYS_CFG->CORE0_EMA2 = 0x492U;
+    CPU1_SYS_CFG->CORE1_EMA0 = 0x12492492U;
+    CPU1_SYS_CFG->CORE1_EMA1 = 0x12492492U;
+    CPU1_SYS_CFG->CORE1_EMA2 = 0x492U;
+    CPU1_SYS_CFG->CORE2_EMA0 = 0x12492492U;
+    CPU1_SYS_CFG->CORE2_EMA1 = 0x12492492U;
+    CPU1_SYS_CFG->CORE2_EMA2 = 0x492U;
+    CPU1_SYS_CFG->CORE3_EMA0 = 0x12492492U;
+    CPU1_SYS_CFG->CORE3_EMA1 = 0x12492492U;
+    CPU1_SYS_CFG->CORE3_EMA2 = 0x492U;
+}
+
+static bool cpu1_pll_src_is_1g(void)
+{
+    enum { CPU1_PLL_SRC_1G = 3 };
+
+    return REG_FIELD_RD(CPU0_SYS_CFG->CPU1_SYS_CFG_REG2,
+                        CPU1_SYS_PLL_CPU_CLK_CLK_DEGLITCH_SW4) ==
+           (1U << (CPU1_PLL_SRC_1G - 1U));
+}
+
+static void cpu1_ip_clk_source_cfg(void)
+{
+    CPU1_SYS_CFG->PCIE2_PCLK_CLK_DEGLITCH_SW2_REG = 0x12;
+    CPU1_SYS_CFG->WDT1_LRC_CLK_CLK_DEGLITCH_SW2_REG = 0x12;
+    CPU1_SYS_CFG->WDT7_LRC_CLK_CLK_DEGLITCH_SW2_REG = 0x12;
+    CPU1_SYS_CFG->CLK_SGETH0_TX_CLK_DEGLITCH_SW3_REG = 0x2;
+    CPU1_SYS_CFG->CLK_SGETH0_RX_CLK_DEGLITCH_SW3_REG = 0x2;
+    CPU1_SYS_CFG->CLK_SGETH0_125_TX_CLK_DEGLITCH_SW3_REG = 0x2;
+    CPU1_SYS_CFG->CLK_SGETH0_125_RX_CLK_DEGLITCH_SW3_REG = 0x2;
+    CPU1_SYS_CFG->FWSPI_SSI_CLK_CLK_DEGLITCH_SW3_REG = 0x4;
+    CPU1_SYS_CFG->SPI0_SSI_CLK_CLK_DEGLITCH_SW3_REG = 0x4;
+    CPU1_SYS_CFG->SPI1_SSI_CLK_CLK_DEGLITCH_SW3_REG = 0x4;
+    CPU1_SYS_CFG->SPI2_SSI_CLK_CLK_DEGLITCH_SW3_REG = 0x4;
+    CPU1_SYS_CFG->PCIE2_AUXCLK_CLK_DEGLITCH_SW4_REG = 0x1;
+    CPU1_SYS_CFG->CLK_SGETH0_TX_CLK_DIV0_DIV6_REG = 0x2;
+    CPU1_SYS_CFG->CLK_SGETH0_RX_CLK_DIV0_DIV6_REG = 0x2;
+    CPU1_SYS_CFG->CLK_SGETH0_125_TX_CLK_DIV0_DIV6_REG = 0x2;
+    CPU1_SYS_CFG->CLK_SGETH0_125_RX_CLK_DIV0_DIV6_REG = 0x2;
+}
+
+static void cpu1_ip_clk_gate_cfg(void)
+{
+    CPU1_SYS_CFG->CLK_SGETH0_TX_CLK_CG0_REG = 0x1;
+    CPU1_SYS_CFG->CLK_SGETH0_RX_CLK_CG0_REG = 0x1;
+    CPU1_SYS_CFG->CLK_SGETH0_125_TX_CLK_CG0_REG = 0x1;
+    CPU1_SYS_CFG->CLK_SGETH0_125_RX_CLK_CG0_REG = 0x1;
+    CPU1_SYS_CFG->PCIE2_PCLK_CLK_CG0_REG = 0x1;
+    CPU1_SYS_CFG->PCIE2_AUXCLK_CLK_CG0_REG = 0x1;
+    CPU1_SYS_CFG->WDT1_LRC_CLK_CLK_CG0_REG = 0x1;
+    CPU1_SYS_CFG->FWSPI_SSI_CLK_CLK_CG0_REG = 0x1;
+    CPU1_SYS_CFG->SPI0_SSI_CLK_CLK_CG0_REG = 0x1;
+    CPU1_SYS_CFG->SPI1_SSI_CLK_CLK_CG0_REG = 0x1;
+    CPU1_SYS_CFG->SPI2_SSI_CLK_CLK_CG0_REG = 0x1;
+    CPU1_SYS_CFG->WDT7_LRC_CLK_CLK_CG0_REG = 0x1;
+}
+
+static void cpu1_adjust_bus_enable(void)
+{
+    CPU1_SYS_CFG->CPU1_SYS_ADJUST_BUS_EN =
+        CPU1_SYS_ADJUST_ADB400_SLV_CPU_M16_DDR_EN_MASK |
+        CPU1_SYS_ADJUST_ADB400_SLV_CPU_DDR_EN_MASK |
+        CPU1_SYS_ADJUST_ADB400_SLV_CPU_PIPE_EN_MASK |
+        CPU1_SYS_ADJUST_ADB400_SLV_CPU_PERIPH_EN_MASK |
+        CPU1_SYS_ADJUST_ADB400_SLV_CPU_ANA_EN_MASK |
+        CPU1_SYS_ADJUST_ADB400_MST_PIPE_CPU_EN_MASK |
+        CPU1_SYS_ADJUST_ADB400_MST_PERIPH_CPU_EN_MASK |
+        CPU1_SYS_ADJUST_CPU0_CPU1_H2X_AXI_EN_MASK |
+        CPU1_SYS_ADJUST_CPU1_CPU0_X2H_AXI_EN_MASK;
+}
+
+static void cpu1_x2h_adjust_axi_enable(void)
+{
+    MODIFY_REG(CPU1_SYS_CFG->X2H_ADJUST_AXI_EN,
+               CPU1_SYS_X2H_ADJUST_AXI_EN_MASK,
+               CPU1_SYS_X2H_ADJUST_AXI_EN_MASK);
+}
+
+static void cpu1_h2x_adjust_axi_enable(void)
+{
+    MODIFY_REG(CPU1_SYS_CFG->H2X_ADJUST_AXI_EN,
+               CPU1_SYS_H2X_ADJUST_AXI_EN_MASK,
+               CPU1_SYS_H2X_ADJUST_AXI_EN_MASK);
+}
+
+static void spi_ss_in_init(void)
+{
+    /*
+     * Override the SSI master core's SS_IN_N input in CPU1_SYS_CFG.
+     * A low SS_IN_N is treated as master contention and transfers never
+     * start, so select the software value 1 (deasserted, hardware CS) for
+     * all controllers.  SPI2 has an extra mux: SOFT_SPI2_SS_IN_SEL bit2
+     * must select SOFT_SPI2_SS_IN_N instead of the pad.
+     */
+    CPU1_SYS_CFG->SOFT_FWSPI_SS_IN_N |= 1u;
+    CPU1_SYS_CFG->SOFT_SPI0_SS_IN_N |= 1u;
+    CPU1_SYS_CFG->SOFT_SPI1_SS_IN_N |= 1u;
+    CPU1_SYS_CFG->SOFT_SPI2_SS_IN_N |= 1u;
+    CPU1_SYS_CFG->SOFT_SPI2_SS_IN_SEL |= 0x4u;
+}
+
+static void cpu1_sys_cfg_init(void)
+{
+    if (cpu1_pll_src_is_1g()) {
+        cpu1_mem_ema_cfg();
+    }
+    cpu1_ip_clk_source_cfg();
+    cpu1_ip_clk_gate_cfg();
+    cpu1_adjust_bus_enable();
+    cpu1_x2h_adjust_axi_enable();
+    cpu1_h2x_adjust_axi_enable();
+    spi_ss_in_init();
+}
+
 void boot_c908(void)
 {
     int loaded;
     uint32_t zsb_addr = 0;
+    cpu1_sys_cfg_init();
 
     ssi_read_init((reg_axi_ssi_t *)(uintptr_t)g_boot_media_env.reg);
     // 3. 解析 ITB（flash 0x20000），验 configuration 签名，再把
@@ -607,22 +726,6 @@ void boot_c908(void)
     printk("C908 BOOT: core0~3 rst_n release\n");
 }
 
-static void spi_ss_in_init(void)
-{
-    /*
-     * Override the SSI master core's SS_IN_N input in CPU1_SYS_CFG.
-     * A low SS_IN_N is treated as master contention and transfers never
-     * start, so select the software value 1 (deasserted, hardware CS) for
-     * all controllers.  SPI2 has an extra mux: SOFT_SPI2_SS_IN_SEL bit2
-     * must select SOFT_SPI2_SS_IN_N instead of the pad.
-     */
-    CPU1_SYS_CFG->SOFT_FWSPI_SS_IN_N |= 1u;
-    CPU1_SYS_CFG->SOFT_SPI0_SS_IN_N |= 1u;
-    CPU1_SYS_CFG->SOFT_SPI1_SS_IN_N |= 1u;
-    CPU1_SYS_CFG->SOFT_SPI2_SS_IN_N |= 1u;
-    CPU1_SYS_CFG->SOFT_SPI2_SS_IN_SEL |= 0x4u;
-}
-
 static void cpu1_sys_rst_isr()
 {
     struct main_msg msg = {
@@ -645,10 +748,6 @@ static void cpu1_sys_rst_isr()
     CPU0_SYS_CFG->SYS_SOFT_RST_N = 0x7F;
     // 保证cpu1_sys 复位成功
     while(!(CPU0_SYS_CFG -> CPU1_SYS_RST_N_FLAG));
-
-    CPU1_SYS_CFG->FWSPI_SSI_CLK_CLK_DEGLITCH_SW3_REG = 0x4;
-    REG_FIELD_WR(CPU1_SYS_CFG->FWSPI_SSI_CLK_CLK_CG0_REG, CPU1_SYS_FWSPI_SSI_CLK_CLK_CG0_REG, 0x1);
-    spi_ss_in_init();
 
     printk("退出 cpu1 sys reset 中断处理函数\n");
     (void)k_msgq_put(&main_msgq, &msg, K_NO_WAIT);
